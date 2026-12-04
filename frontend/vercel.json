@@ -2,11 +2,11 @@
   "rewrites": [
     {
       "source": "/crr",
-      "destination": "https://crr-abc.vercel.app/crr"
+      "destination": "https://sales-crm-pgcm.vercel.app/crr"
     },
     {
       "source": "/crr/:path*",
-      "destination": "https://crr-abc.vercel.app/crr/:path*"
+      "destination": "https://sales-crm-pgcm.vercel.app/crr/:path*"
     },
     {
       "source": "/(.*)",
