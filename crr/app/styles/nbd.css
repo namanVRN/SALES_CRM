@@ -1,0 +1,63 @@
+/* Small additions on top of the SALES_CRM stylesheets */
+
+body { background: #f8fafc; }
+a { text-decoration: none; }
+
+/* lead count on process cards */
+.nbd-stage-count { font-size: 34px; font-weight: 800; line-height: 1; margin: 14px 0 4px; }
+.nbd-stage-count small { display: block; font-size: 11px; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: .5px; margin-top: 4px; }
+.nbd-count-pill { display: inline-block; margin-left: 10px; padding: 2px 10px; border-radius: 20px; background: #eef2ff; color: #4338ca; font-size: 13px; font-weight: 700; vertical-align: middle; }
+
+/* step switcher on lead pages */
+.nbd-step-tabs { position: relative; z-index: 10; display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.nbd-step-tab { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 50px; background: #fff; border: 1.5px solid #e2e8f0; color: #475569; font-size: 13px; font-weight: 600; transition: all .2s ease; }
+.nbd-step-tab i { color: var(--tab-color); }
+.nbd-step-tab:hover { border-color: var(--tab-color); color: var(--tab-color); }
+.nbd-step-tab.active { background: var(--tab-color); border-color: var(--tab-color); color: #fff; box-shadow: 0 6px 16px rgba(0,0,0,.12); }
+.nbd-step-tab.active i { color: #fff; }
+
+/* header button (Add Lead / Add User) */
+.nbd-header-btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 12px; background: rgba(255,255,255,.2); border: 1px solid rgba(255,255,255,.35); color: #fff !important; font-weight: 600; font-size: 14px; backdrop-filter: blur(6px); transition: all .2s ease; cursor: pointer; }
+.nbd-header-btn:hover { background: rgba(255,255,255,.32); transform: translateY(-1px); }
+
+/* filters */
+.nbd-active-badge { color: #fff; padding: 2px 8px; border-radius: 12px; font-size: 11px; margin-left: 8px; }
+.nbd-filter-input { width: 100%; padding: 10px 40px 10px 14px; border-radius: 8px; border: 1px solid #e5e7eb; font-size: 14px; outline: none; }
+.nbd-filter-input:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,.1); }
+.nbd-input-clear { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; color: #9ca3af; padding: 4px; }
+.nbd-today-btn { padding: 10px 20px; border-radius: 8px; border: 1px solid #e5e7eb; background: #fff; color: #374151; font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 6px; transition: all .2s ease; }
+.nbd-today-btn.on { border: 2px solid #10b981; background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #fff; }
+
+/* table cells */
+.nbd-ellipsis { max-width: 200px; display: inline-block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #6b7280; vertical-align: middle; }
+.nbd-me-tag { margin-left: 8px; padding: 1px 8px; border-radius: 10px; background: #eef2ff; color: #4338ca; font-size: 11px; font-weight: 700; }
+a.wa-icon-btn { display: inline-flex; align-items: center; justify-content: center; }
+
+/* modals */
+.nbd-readonly-tag { font-size: 10px; color: #9ca3af; margin-left: 8px; font-weight: normal; background: #f3f4f6; padding: 2px 6px; border-radius: 4px; }
+.nbd-remarks-box { padding: 12px 14px; background: #faf5ff; border: 1px solid #e9d5ff; border-left: 3px solid #8b5cf6; border-radius: 8px; color: #5b21b6; font-size: 13px; line-height: 1.6; max-height: 180px; overflow-y: auto; white-space: pre-wrap; }
+.nbd-move-hint { margin-top: 12px; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; flex-wrap: wrap; }
+.nbd-selected-date { margin-top: 8px; font-size: 12px; color: #6366f1; display: flex; align-items: center; gap: 6px; }
+
+/* form pages */
+.nbd-form-card { padding-top: 24px; }
+.nbd-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px 24px; padding: 0 28px 18px; }
+
+/* login */
+.nbd-login-link { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 16px; font-size: 14px; font-weight: 600; color: #6366f1; }
+
+
+/* fixes found in visual check */
+.breadcrumb-nav .breadcrumb-item + .breadcrumb-item::before { display: none; }
+.welcome-section .user-role-badge { color: #fff; background: rgba(255,255,255,.18); border-color: rgba(255,255,255,.35); }
+.welcome-section .module-tag { color: #fff; }
+.nbd-form-card .form-input-custom { padding-left: 16px; }
+.contact-link { white-space: nowrap; }
+.nbd-login-link { color: #c7d2fe; }
+.nbd-login-link:hover { color: #fff; }
+
+/* project picker (Manage Users) */
+.nbd-project-picker { display: flex; flex-wrap: wrap; gap: 8px; }
+.nbd-proj-chip { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 10px; border: 1.5px solid #e2e8f0; background: #f8fafc; color: #475569; font-size: 13px; font-weight: 600; cursor: pointer; transition: all .2s ease; }
+.nbd-proj-chip.on { border-color: #ec4899; background: #fdf2f8; color: #9d174d; }
+.nbd-proj-chip.on i { color: #ec4899; }

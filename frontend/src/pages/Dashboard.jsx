@@ -44,6 +44,18 @@ function Dashboard() {
       description: "Field Sales Representative workflow",
       module: "fsr",
     },
+    // CRR is a separate app at /crr with its own login (see crr/ folder),
+    // so it opens with a full page load instead of a React Router link.
+    {
+      id: "crr-unit",
+      title: "CRR",
+      icon: "bi-house-check-fill",
+      path: "/crr",
+      external: true,
+      color: "linear-gradient(135deg, #10b981 0%, #3b82f6 100%)",
+      description: "Unit Sale – NBD Out lead tracking",
+      module: null,
+    },
   ];
 
   const visibleCards = allCards.filter((card) => {
@@ -111,9 +123,12 @@ function Dashboard() {
 
         {visibleCards.length > 0 ? (
           <div className="cards-grid">
-            {visibleCards.map((card, index) => (
-              <Link
-                to={card.path}
+            {visibleCards.map((card, index) => {
+              const CardLink = card.external ? "a" : Link;
+              const linkProps = card.external ? { href: card.path } : { to: card.path };
+              return (
+              <CardLink
+                {...linkProps}
                 key={card.id}
                 className="dashboard-card-link"
                 style={{ animationDelay: `${index * 0.1}s` }}
@@ -137,8 +152,9 @@ function Dashboard() {
                     style={{ background: card.color }}
                   ></div>
                 </div>
-              </Link>
-            ))}
+              </CardLink>
+              );
+            })}
           </div>
         ) : (
           <div className="no-access-container">

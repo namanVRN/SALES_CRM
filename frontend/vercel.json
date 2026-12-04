@@ -1,6 +1,14 @@
 {
   "rewrites": [
     {
+      "source": "/crr",
+      "destination": "https://crr-abc.vercel.app/crr"
+    },
+    {
+      "source": "/crr/:path*",
+      "destination": "https://crr-abc.vercel.app/crr/:path*"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

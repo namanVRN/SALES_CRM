@@ -20,6 +20,14 @@ export default defineConfig({
         secure: false,
       },
 
+      // CRR section (crr/ folder, Next.js) — run it with `npm run dev -- -p 3001` inside crr/
+      '/crr': {
+        target: 'http://localhost:3001',
+        changeOrigin: true,
+        secure: false,
+        ws: true, // Next.js dev needs its live-reload websocket, or CRR pages never start
+      },
+
       // 3. Google Apps Script (sirf agar frontend se direct call kar rahe ho)
       '/script': {
         target: 'https://script.google.com/macros/s/AKfycbwdkTmYVfCCtjo8Sxlznr9_-xIowHy0TB9Hz1_y4ui3RvY0clRJTa8wsHaMEXRVY2zG/exec',
