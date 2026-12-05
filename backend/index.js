@@ -94,7 +94,7 @@ const attachGoogleClients = async (req, res, next) => {
 // ============================================
 // Routes
 // ============================================
-const { protect } = require("./middleware/authMiddleware");
+const { protect, blockPcOutsidePcRoutes } = require("./middleware/authMiddleware");
 
 const authRoutes = require("./routes/authRoutes");
 const nbdinRoutes = require("./routes/nbdApi/nbdinRoutes");
@@ -118,6 +118,9 @@ const agreementRoutes = require("./routes/meetings/agreementRoutes");
 const birthdayRoutes = require("./routes/cp/birthdayRoutes");
 const cpCrrFollowupRoutes = require("./routes/cp/cpCrrFollowupRoutes");
 
+// baaki requires ke saath joda:
+const pcPendingRoutes = require("./routes/pc/pcPendingRoutes");
+
 app.use("/api/auth", attachGoogleClients, authRoutes);
 app.use("/api/leads", attachGoogleClients, protect, nbdinRoutes);
 app.use("/api/field-visit", attachGoogleClients, protect, nbdFieldVisitRoutes);
@@ -140,6 +143,13 @@ app.use("/api/meetings/full-kitting", attachGoogleClients, fullKittingRoutes);
 app.use("/api/meetings/meetings-sub", attachGoogleClients, meetingsSubRoutes);
 app.use("/api/meetings/agreement", attachGoogleClients, agreementRoutes);
 app.use("/api/cp/crr-followup", attachGoogleClients, cpCrrFollowupRoutes);
+
+
+
+// PC user ka token sirf /api/pc aur /api/auth pe chale // sabse aakhri app.use("/api/cp/crr-followup", ...)
+app.use(blockPcOutsidePcRoutes);
+app.use("/api/pc", attachGoogleClients, protect, pcPendingRoutes);
+
 
 // ============================================
 // Warmup endpoint

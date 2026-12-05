@@ -1,4 +1,4 @@
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { toast } from "react-toastify";
 import { useEffect, useRef } from "react";
@@ -6,6 +6,8 @@ import { useEffect, useRef } from "react";
 function PrivateRoute({ children, requiredModule }) {
   const { user, loading, hasModuleAccess } = useAuth();
   const toastShownRef = useRef(false);
+
+  const location = useLocation();
 
   useEffect(() => {
     // Reset toast flag when component unmounts
@@ -37,6 +39,11 @@ function PrivateRoute({ children, requiredModule }) {
   if (!user) {
     return <Navigate to="/" replace />;
   }
+
+  // PC sirf apna pending page (/dashboard) dekh sakta hai
+if (user.role === "pc" && location.pathname !== "/dashboard") {
+  return <Navigate to="/dashboard" replace />;
+}
 
   // Check module access if required
   if (requiredModule && !hasModuleAccess(requiredModule)) {
