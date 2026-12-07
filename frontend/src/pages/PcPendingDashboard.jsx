@@ -72,8 +72,16 @@ function splitPlanned(raw, hasTime) {
 
 // Planned date as an IST calendar day "yyyy-mm-dd" (same format as <input type="date">)
 const IST_MS = 330 * 60 * 1000;
-const plannedDay = (r) =>
-  r.dueAt ? new Date(new Date(r.dueAt).getTime() + IST_MS).toISOString().slice(0, 10) : "";
+// "dd/mm/yyyy ..." -> "yyyy-mm-dd"
+const dmyToIso = (raw) => {
+  const m = String(raw || "").match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})/);
+  return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : "";
+};
+// Date used by the date-range filter: Lead Qualification -> lead created date, others -> planned date
+const plannedDay = (r) => {
+  if (r.delayFrom === "created") return dmyToIso(r.createdRaw);
+  return r.dueAt ? new Date(new Date(r.dueAt).getTime() + IST_MS).toISOString().slice(0, 10) : "";
+};
 
 const severity = (min) => (min >= 3 * DAY ? "pc-sev-red" : min >= DAY ? "pc-sev-orange" : "pc-sev-yellow");
 
@@ -349,7 +357,7 @@ function PcPendingDashboard() {
 
               <div className="pc-filter-group pc-date-range">
                 <label className="pc-filter-label">
-                  <i className="bi bi-calendar-range"></i> Planned Date Range
+                  <i className="bi bi-calendar-range"></i> Planned / Lead Date Range
                 </label>
                 <div className="pc-date-grid">
                   <div className="pc-date-field">
@@ -434,7 +442,7 @@ function PcPendingDashboard() {
                     </th>
                     <th>
                       <div className="pc-th">
-                        <i className="bi bi-calendar3"></i> Planned
+                        <i className="bi bi-calendar3"></i> Planned / Lead Date
                       </div>
                     </th>
                     <th>
@@ -464,7 +472,13 @@ function PcPendingDashboard() {
                     </tr>
                   ) : (
                     filtered.map((r, i) => {
-                      const p = splitPlanned(r.plannedRaw, r.hasTime);
+                      const fromCreated = r.delayFrom === "created";
+                      // Lead Qualification -> show the lead created time; other stages -> planned date/time
+                      const shownRaw = fromCreated ? r.createdRaw : r.plannedRaw;
+                      const p = splitPlanned(
+                        shownRaw,
+                        fromCreated ? /\d:\d/.test(shownRaw || "") : r.hasTime,
+                      );
                       const isCp = r.source === "CP";
                       return (
                         <tr key={`${r.source}-${r.rowIndex}-${r.stageKey}`}>
@@ -512,17 +526,40 @@ function PcPendingDashboard() {
                             </span>
                           </td>
                           <td>
-                            <span className="pc-planned-tag">
-                              <i className="bi bi-calendar-event"></i>
-                              <span>
-                                {p.date}
-                                <br />
-                                {p.time || "All day"}
-                              </span>
-                            </span>
+                            {shownRaw ? (
+                              <>
+                                <span
+                                  className={`pc-planned-tag ${fromCreated ? "pc-created-tag" : ""}`}
+                                  title={
+                                    fromCreated
+                                      ? `Lead created: ${r.createdRaw}${r.plannedRaw ? ` · Planned: ${r.plannedRaw}` : ""}`
+                                      : `Planned: ${r.plannedRaw}`
+                                  }
+                                >
+                                  <i
+                                    className={`bi ${fromCreated ? "bi-box-arrow-in-down" : "bi-calendar-event"}`}
+                                  ></i>
+                                  <span>
+                                    {p.date}
+                                    <br />
+                                    {p.time || "All day"}
+                                  </span>
+                                </span>
+                                {fromCreated && <div className="pc-sub">Lead created</div>}
+                              </>
+                            ) : (
+                              <span className="pc-muted">-</span>
+                            )}
                           </td>
                           <td>
-                            <span className={`pc-pending-badge ${severity(r.pendingMinutes)}`}>
+                            <span
+                              className={`pc-pending-badge ${severity(r.pendingMinutes)}`}
+                              title={
+                                r.delayFrom === "created"
+                                  ? `Counted from lead created: ${r.createdRaw}`
+                                  : "Counted from the planned date/time"
+                              }
+                            >
                               <i className="bi bi-clock-history"></i>
                               {fmtPending(r.pendingMinutes)}
                             </span>

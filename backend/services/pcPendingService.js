@@ -1,7 +1,10 @@
 // ============================================
 // PC (Process Coordinator) — Pending work of BDMs and FSRs
 // ============================================
-// Ek lead tab "pending" hai jab:
+// Lead Qualification (NBD + CP) alag hai: lead aate hi pending dikhti hai (status khula ho to),
+// aur "Pending Since" lead ke Timestamp (column A) se ginta hai, plan date se nahi.
+//
+// Baaki stages mein ek lead tab "pending" hai jab:
 //   1) woh kisi stage mein khuli hai (status wahi hai jo us stage ke page pe lead ko dikhata hai), aur
 //   2) us stage ki plan date + time nikal chuka hai.
 //      Time diya hai  -> usi time ke baad se pending
@@ -171,6 +174,7 @@ const LQ_DONE = ["qualified", "not interested", "not qualified"];
 const CP_LQ_STAGE = {
   key: "lead_qualification",
   label: "Lead Qualification",
+  fromCreated: true,                                               // delay lead ke Timestamp se
   planned: (r) => g(r, 10),                                        // K
   pending: (r) => !LQ_DONE.includes(low(g(r, 12))),                // M
   count: (r) => num(r, 9),                                         // J — Count
@@ -190,6 +194,7 @@ const NBD_LQ_OPEN = [
 const NBD_LQ_STAGE = {
   key: "lead_qualification",
   label: "Lead Qualification",
+  fromCreated: true,                                               // delay lead ke Timestamp se
   planned: (r) => g(r, 10),                                        // K
   pending: (r) => NBD_LQ_OPEN.includes(low(g(r, 12))),             // M
   count: (r) => num(r, 9),                                         // J — Count
@@ -204,9 +209,21 @@ function scan(rows, stages, now, makeRow, projectCol = 5) {
     if (!leadId) return;
     stages.forEach((s) => {
       const plannedRaw = s.planned(r);
-      if (!plannedRaw || !s.pending(r)) return;
-      const p = parsePlanned(plannedRaw);
-      if (!p || p.due > now) return;
+      if (!s.pending(r)) return;
+      const p = plannedRaw ? parsePlanned(plannedRaw) : null;
+
+      // Lead Qualification: lead aate hi dikhe, delay lead ke Timestamp (A) se gine
+      // Baaki stages: plan date + time nikalne ke baad dikhe, delay plan time se gine
+      let delayFrom;
+      if (s.fromCreated) {
+        const created = parsePlanned(g(r, 0));                      // A — Timestamp
+        if (!created) return;
+        delayFrom = created.due;
+      } else {
+        if (!p || p.due > now) return;
+        delayFrom = p.due;
+      }
+
       out.push({
         rowIndex: idx + FIRST_DATA_ROW,
         leadId,
@@ -216,9 +233,11 @@ function scan(rows, stages, now, makeRow, projectCol = 5) {
         stage: s.label,
         stageKey: s.key,
         plannedRaw,
-        hasTime: p.hasTime,
-        dueAt: p.due.toISOString(),
-        pendingMinutes: Math.floor((now - p.due) / 60000),
+        hasTime: p ? p.hasTime : false,
+        dueAt: p ? p.due.toISOString() : "",
+        createdRaw: g(r, 0),                                         // A — lead kab aayi
+        delayFrom: s.fromCreated ? "created" : "planned",
+        pendingMinutes: Math.max(0, Math.floor((now - delayFrom) / 60000)),
         followCount: s.count ? s.count(r) : 0,
         ...makeRow(r, s),
       });

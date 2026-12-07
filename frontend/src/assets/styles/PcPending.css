@@ -397,3 +397,9 @@
   margin-top: 2px;
   white-space: nowrap;
 }
+
+/* Lead Qualification: lead created time instead of planned date */
+.pc-created-tag {
+  background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%);
+  color: #075985;
+}
