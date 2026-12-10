@@ -2,8 +2,18 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import Layout from "../components/Layout";
 import "../assets/styles/Dashboard.css";
+import PcPendingDashboard from "./PcPendingDashboard";
 
 function Dashboard() {
+  const { user } = useAuth();
+
+  // PC (Process Coordinator) ko cards nahi, sirf pending work page
+  if (user?.role === "pc") return <PcPendingDashboard />;
+
+  return <ModulesDashboard />;
+}
+
+function ModulesDashboard() {
   const { user, hasModuleAccess } = useAuth();
 
   const allCards = [

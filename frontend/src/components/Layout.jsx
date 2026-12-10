@@ -90,7 +90,7 @@ function Layout({ children, breadcrumbs }) {
       } catch (error) {
         if (seq !== searchSeqRef.current) return;
         console.error("Search error:", error);
-        
+
         if (error.response?.status === 400) {
           setSearchError("Please enter at least 2 characters");
         } else if (error.response?.status === 500) {
@@ -127,12 +127,12 @@ function Layout({ children, breadcrumbs }) {
   // ✅ NEW: Dynamic Step Badge Styling (Handles Red for Not Interested)
   const getStepBadgeStyle = (step, status) => {
     const statusLower = (status || "").toLowerCase();
-    
+
     // Check if Not Interested
     if (statusLower === "not interested") {
       return { bg: "#fee2e2", color: "#dc2626", border: "#fca5a5" }; // Red Badge
     }
-    
+
     // Check if Booked
     if (statusLower === "booked") {
       return { bg: "#d1fae5", color: "#047857", border: "#6ee7b7" }; // Green Badge
@@ -214,151 +214,155 @@ function Layout({ children, breadcrumbs }) {
           </Link>
 
           {/* Universal Search Box */}
-          <div className="universal-search-container" ref={searchRef}>
-            <div className="search-input-wrapper">
-              <i className="bi bi-search search-icon"></i>
-              <input
-                type="text"
-                className="universal-search-input"
-                placeholder="Search lead by name, phone number or ID (min 2 chars)..."
-                value={searchTerm}
-                onChange={(e) => handleSearch(e.target.value)}
-                onKeyDown={handleSearchKeyDown}
-                onFocus={() => {
-                  if (searchTerm.trim().length >= 2) {
-                    setShowSearchResults(true);
-                  }
-                }}
-              />
-              {searchTerm && (
-                <button className="search-clear-btn" onClick={clearSearch} type="button">
-                  <i className="bi bi-x-lg"></i>
-                </button>
-              )}
-              {isSearching && (
-                <div className="search-spinner">
-                  <div className="spinner-border spinner-border-sm" role="status">
-                    <span className="visually-hidden">Loading...</span>
+
+          {user?.role !== "pc" && (
+            <div className="universal-search-container" ref={searchRef}>
+              <div className="search-input-wrapper">
+                <i className="bi bi-search search-icon"></i>
+                <input
+                  type="text"
+                  className="universal-search-input"
+                  placeholder="Search lead by name, phone number or ID (min 2 chars)..."
+                  value={searchTerm}
+                  onChange={(e) => handleSearch(e.target.value)}
+                  onKeyDown={handleSearchKeyDown}
+                  onFocus={() => {
+                    if (searchTerm.trim().length >= 2) {
+                      setShowSearchResults(true);
+                    }
+                  }}
+                />
+                {searchTerm && (
+                  <button className="search-clear-btn" onClick={clearSearch} type="button">
+                    <i className="bi bi-x-lg"></i>
+                  </button>
+                )}
+                {isSearching && (
+                  <div className="search-spinner">
+                    <div className="spinner-border spinner-border-sm" role="status">
+                      <span className="visually-hidden">Loading...</span>
+                    </div>
                   </div>
+                )}
+              </div>
+
+              {/* Search Results Dropdown */}
+              {showSearchResults && searchTerm.trim().length >= 2 && (
+                <div className="search-results-dropdown">
+                  {isSearching ? (
+                    <div className="search-loading">
+                      <div className="spinner-border spinner-border-sm text-primary" role="status"></div>
+                      <span>Searching...</span>
+                    </div>
+                  ) : searchError ? (
+                    <div className="search-error">
+                      <i className="bi bi-exclamation-circle"></i>
+                      <span>{searchError}</span>
+                    </div>
+                  ) : searchResults.length === 0 ? (
+                    <div className="search-no-results">
+                      <i className="bi bi-inbox"></i>
+                      <span>No leads found for "{searchTerm}"</span>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="search-results-header">
+                        <span>
+                          <i className="bi bi-people"></i> Found {searchTotal} lead
+                          {searchTotal !== 1 ? "s" : ""}
+                          {searchTotal > searchResults.length &&
+                            ` (showing top ${searchResults.length})`}
+                        </span>
+                      </div>
+                      <div className="search-results-list" ref={resultsListRef}>
+                        {searchResults.map((result, index) => {
+                          // ✅ Pass result.stepStatus here
+                          const stepStyle = getStepBadgeStyle(result.currentStep, result.stepStatus);
+
+                          return (
+                            <div
+                              key={`${result.sheetType}-${result.rowIndex}-${index}`}
+                              className="search-result-item"
+                              data-result-index={index}
+                              onClick={() => handleResultClick(result)}
+                              onMouseEnter={() => setActiveIndex(index)}
+                              style={{
+                                background: index === activeIndex ? "#eef2ff" : undefined,
+                                opacity: result.route ? 1 : 0.7,
+                              }}
+                            >
+                              <div className="result-main">
+                                <div className="result-header">
+                                  <span className="result-name">{result.customerName || "N/A"}</span>
+                                  <span
+                                    className="result-source-badge"
+                                    style={{
+                                      background: result.sheetType === "Direct" ? "#dbeafe" : "#fef3c7",
+                                      color: result.sheetType === "Direct" ? "#1d4ed8" : "#b45309",
+                                    }}
+                                  >
+                                    {result.sheetType}
+                                  </span>
+                                </div>
+                                <div className="result-details">
+                                  <span className="result-contact">
+                                    <i className="bi bi-telephone"></i>
+                                    {result.customerContact || "N/A"}
+                                  </span>
+                                  <span className="result-id">
+                                    <i className="bi bi-hash"></i>
+                                    {result.uniqueId || "N/A"}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="result-step-info">
+                                <div
+                                  className="search-step-badge"
+                                  style={{
+                                    // inline styles: CP Outgoing page has its own ".step-badge" (position:absolute)
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "6px",
+                                    padding: "5px 12px",
+                                    borderRadius: "20px",
+                                    fontSize: "12px",
+                                    fontWeight: 600,
+                                    position: "static",
+                                    background: stepStyle.bg,
+                                    color: stepStyle.color,
+                                    border: `1px solid ${stepStyle.border}`,
+                                  }}
+                                >
+                                  <i className={`bi ${result.stepIcon}`}></i>
+                                  <span className="step-name">{result.stepName}</span>
+                                </div>
+                                {result.stepPlannedDate && (
+                                  <span className="step-date">
+                                    <i className="bi bi-calendar3"></i>
+                                    {result.stepPlannedDate.split(" ")[0]}
+                                  </span>
+                                )}
+                                <span
+                                  className="step-status"
+                                  style={{
+                                    color: stepStyle.color,
+                                  }}
+                                >
+                                  {result.stepStatus}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
             </div>
+          )}
 
-            {/* Search Results Dropdown */}
-            {showSearchResults && searchTerm.trim().length >= 2 && (
-              <div className="search-results-dropdown">
-                {isSearching ? (
-                  <div className="search-loading">
-                    <div className="spinner-border spinner-border-sm text-primary" role="status"></div>
-                    <span>Searching...</span>
-                  </div>
-                ) : searchError ? (
-                  <div className="search-error">
-                    <i className="bi bi-exclamation-circle"></i>
-                    <span>{searchError}</span>
-                  </div>
-                ) : searchResults.length === 0 ? (
-                  <div className="search-no-results">
-                    <i className="bi bi-inbox"></i>
-                    <span>No leads found for "{searchTerm}"</span>
-                  </div>
-                ) : (
-                  <>
-                    <div className="search-results-header">
-                      <span>
-                        <i className="bi bi-people"></i> Found {searchTotal} lead
-                        {searchTotal !== 1 ? "s" : ""}
-                        {searchTotal > searchResults.length &&
-                          ` (showing top ${searchResults.length})`}
-                      </span>
-                    </div>
-                    <div className="search-results-list" ref={resultsListRef}>
-                      {searchResults.map((result, index) => {
-                        // ✅ Pass result.stepStatus here
-                        const stepStyle = getStepBadgeStyle(result.currentStep, result.stepStatus);
-                        
-                        return (
-                          <div
-                            key={`${result.sheetType}-${result.rowIndex}-${index}`}
-                            className="search-result-item"
-                            data-result-index={index}
-                            onClick={() => handleResultClick(result)}
-                            onMouseEnter={() => setActiveIndex(index)}
-                            style={{
-                              background: index === activeIndex ? "#eef2ff" : undefined,
-                              opacity: result.route ? 1 : 0.7,
-                            }}
-                          >
-                            <div className="result-main">
-                              <div className="result-header">
-                                <span className="result-name">{result.customerName || "N/A"}</span>
-                                <span
-                                  className="result-source-badge"
-                                  style={{
-                                    background: result.sheetType === "Direct" ? "#dbeafe" : "#fef3c7",
-                                    color: result.sheetType === "Direct" ? "#1d4ed8" : "#b45309",
-                                  }}
-                                >
-                                  {result.sheetType}
-                                </span>
-                              </div>
-                              <div className="result-details">
-                                <span className="result-contact">
-                                  <i className="bi bi-telephone"></i>
-                                  {result.customerContact || "N/A"}
-                                </span>
-                                <span className="result-id">
-                                  <i className="bi bi-hash"></i>
-                                  {result.uniqueId || "N/A"}
-                                </span>
-                              </div>
-                            </div>
-
-                            <div className="result-step-info">
-                              <div
-                                className="search-step-badge"
-                                style={{
-                                  // inline styles: CP Outgoing page has its own ".step-badge" (position:absolute)
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  gap: "6px",
-                                  padding: "5px 12px",
-                                  borderRadius: "20px",
-                                  fontSize: "12px",
-                                  fontWeight: 600,
-                                  position: "static",
-                                  background: stepStyle.bg,
-                                  color: stepStyle.color,
-                                  border: `1px solid ${stepStyle.border}`,
-                                }}
-                              >
-                                <i className={`bi ${result.stepIcon}`}></i>
-                                <span className="step-name">{result.stepName}</span>
-                              </div>
-                              {result.stepPlannedDate && (
-                                <span className="step-date">
-                                  <i className="bi bi-calendar3"></i>
-                                  {result.stepPlannedDate.split(" ")[0]}
-                                </span>
-                              )}
-                              <span
-                                className="step-status"
-                                style={{
-                                  color: stepStyle.color,
-                                }}
-                              >
-                                {result.stepStatus}
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
 
           <div className="header-right">
             <div className="header-actions">
@@ -396,7 +400,9 @@ function Layout({ children, breadcrumbs }) {
                         </div>
                         <div className="dropdown-user-info">
                           <span className="dropdown-email">{user.email}</span>
-                          <span className="dropdown-role">Administrator</span>
+                          <span className="dropdown-role">
+                            {user.role === "pc" ? "Process Coordinator" : "Administrator"}
+                          </span>
                         </div>
                       </div>
                       <div className="dropdown-divider"></div>
