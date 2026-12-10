@@ -155,3 +155,27 @@ export const updateCPCannotContactBooking = async (data) => {
 };
 
 export default api;
+
+// ============================================
+// ✅ NEW — FSR → CP Followup (AA–AG) + CP Meeting (AH–AL)
+// Backend: /api/fsr-cp (login token zaroori — `api` instance token bhejta hai)
+// ============================================
+export const fetchFsrCpFollowup = async () => {
+  const response = await api.get("/fsr-cp/followup/list");
+  return response.data;
+};
+
+export const updateFsrCpFollowup = async (data) => {
+  const response = await api.post("/fsr-cp/followup/update", data);
+  return response.data;
+};
+
+export const fetchFsrCpMeeting = async () => {
+  const response = await api.get("/fsr-cp/meeting/list");
+  return response.data;
+};
+
+export const updateFsrCpMeeting = async (data) => {
+  const response = await api.post("/fsr-cp/meeting/update", data);
+  return response.data;
+};

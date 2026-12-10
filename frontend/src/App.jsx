@@ -31,6 +31,8 @@ import CPFieldVisitCannotContact from "./cpNbd/CPCannotContact/CpStepTwo.jsx";
 import CPCannotContactAfterFV from "./cpNbd/CPCannotContact/CpStepThree.jsx";
 import CPMeetingCannotContact from "./cpNbd/CPCannotContact/CpStepFour.jsx";
 import FSRPage from "./pages/FSRPage.jsx";
+import FsrCpFollowup from "./fsr/FsrCpFollowup.jsx"; // ✅ NEW
+import FsrCpMeeting from "./fsr/FsrCpMeeting.jsx"; // ✅ NEW
 import CNPLeads from "./Nbd/CNPLeads.jsx";
 import BirthdayPopup from "./components/BirthdayPopup";
 import CrrFollowup from "./pages/CrrFollowup";
@@ -322,6 +324,23 @@ function App() {
           element={
             <PrivateRoute requiredModule="fsr">
               <MeetingNbd />
+            </PrivateRoute>
+          }
+        />
+        {/* ✅ NEW — FSR: CP Followup + CP Meeting */}
+        <Route
+          path="/fsr/cp-followup"
+          element={
+            <PrivateRoute requiredModule="fsr">
+              <FsrCpFollowup />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="/fsr/cp-meeting"
+          element={
+            <PrivateRoute requiredModule="fsr">
+              <FsrCpMeeting />
             </PrivateRoute>
           }
         />

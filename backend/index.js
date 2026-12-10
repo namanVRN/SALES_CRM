@@ -117,6 +117,7 @@ const meetingsSubRoutes = require("./routes/meetings/meetingsSubRoutes");
 const agreementRoutes = require("./routes/meetings/agreementRoutes");
 const birthdayRoutes = require("./routes/cp/birthdayRoutes");
 const cpCrrFollowupRoutes = require("./routes/cp/cpCrrFollowupRoutes");
+const fsrCpRoutes = require("./routes/fsr/fsrCpRoutes"); // ✅ NEW — FSR: CP Followup + CP Meeting
 
 app.use("/api/auth", attachGoogleClients, authRoutes);
 app.use("/api/leads", attachGoogleClients, protect, nbdinRoutes);
@@ -140,6 +141,7 @@ app.use("/api/meetings/full-kitting", attachGoogleClients, fullKittingRoutes);
 app.use("/api/meetings/meetings-sub", attachGoogleClients, meetingsSubRoutes);
 app.use("/api/meetings/agreement", attachGoogleClients, agreementRoutes);
 app.use("/api/cp/crr-followup", attachGoogleClients, cpCrrFollowupRoutes);
+app.use("/api/fsr-cp", attachGoogleClients, protect, fsrCpRoutes); // ✅ NEW
 
 // ============================================
 // Warmup endpoint

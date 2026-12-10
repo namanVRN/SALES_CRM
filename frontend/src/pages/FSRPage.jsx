@@ -33,6 +33,26 @@ function FSRPage() {
       path: "/fsr/meeting",
       step: 3,
     },
+    // ✅ NEW — CP leads ("Channel Partner Lead FMS" → AA–AG)
+    {
+      title: "Step 4: CP Followup",
+      description: "Channel Partner leads follow-up",
+      icon: "bi-telephone-forward-fill",
+      color: "#0891b2",
+      bgColor: "linear-gradient(135deg, #06b6d4 0%, #0891b2 100%)",
+      path: "/fsr/cp-followup",
+      step: 4,
+    },
+    // ✅ NEW — CP leads ("Channel Partner Lead FMS" → AH–AL)
+    {
+      title: "Step 5: CP Meeting",
+      description: "Channel Partner leads meetings",
+      icon: "bi-people-fill",
+      color: "#10b981",
+      bgColor: "linear-gradient(135deg, #10b981 0%, #059669 100%)",
+      path: "/fsr/cp-meeting",
+      step: 5,
+    },
   ];
 
   return (
