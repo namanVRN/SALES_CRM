@@ -36,7 +36,7 @@ import FsrCpMeeting from "./fsr/FsrCpMeeting.jsx"; // ✅ NEW
 import CNPLeads from "./Nbd/CNPLeads.jsx";
 import BirthdayPopup from "./components/BirthdayPopup";
 import CrrFollowup from "./pages/CrrFollowup";
-import LeadQualification from "./Nbd/leadQualification/LeadQualification.jsx";;
+import LeadQualification from "./Nbd/LeadQualification/LeadQualification.jsx";
 
 
 function App() {
