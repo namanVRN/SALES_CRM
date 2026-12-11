@@ -12,12 +12,7 @@ function NbdIn() {
       icon: "bi-file-earmark-check-fill",
       color: "#10b981",
       bgColor: "linear-gradient(135deg, #10b981 0%, #059669 100%)",
-      isExternal: true,
-      onClick: () =>
-        window.open(
-          "https://script.google.com/macros/s/AKfycbyaP34d45T6bVqU3n27caG_7uwEobf7NZPnUauNhxTIk0_IbJPosyKOrhKiJq2BRBx1/exec?mode=dashboard",
-          "_blank",
-        ),
+      path: "/nbd-in/lead-qualification",
       step: null,
     },
     {
@@ -94,7 +89,7 @@ function NbdIn() {
           <div className="nbdin-shape nbdin-shape-3"></div>
         </div>
 
-       
+
         {/* <div className="nbdin-hero">
           <div className="nbdin-hero-content">
             <div className="nbdin-hero-badge">

@@ -121,6 +121,7 @@ const fsrCpRoutes = require("./routes/fsr/fsrCpRoutes"); // ✅ NEW — FSR: CP 
 
 // baaki requires ke saath joda:
 const pcPendingRoutes = require("./routes/pc/pcPendingRoutes");
+const leadQualificationRoutes = require("./routes/nbdApi/leadQualificationRoutes");
 
 app.use("/api/auth", attachGoogleClients, authRoutes);
 app.use("/api/leads", attachGoogleClients, protect, nbdinRoutes);
@@ -145,7 +146,8 @@ app.use("/api/meetings/meetings-sub", attachGoogleClients, meetingsSubRoutes);
 app.use("/api/meetings/agreement", attachGoogleClients, agreementRoutes);
 app.use("/api/cp/crr-followup", attachGoogleClients, cpCrrFollowupRoutes);
 app.use("/api/fsr-cp", attachGoogleClients, protect, fsrCpRoutes); // ✅ NEW
-
+// Lead Qualification form (React) → Apps Script doPost. No Google clients needed.
+app.use("/api/lead-qualification", attachGoogleClients, protect, leadQualificationRoutes);
 
 
 // PC user ka token sirf /api/pc aur /api/auth pe chale // sabse aakhri app.use("/api/cp/crr-followup", ...)

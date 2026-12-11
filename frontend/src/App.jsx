@@ -36,6 +36,8 @@ import FsrCpMeeting from "./fsr/FsrCpMeeting.jsx"; // ✅ NEW
 import CNPLeads from "./Nbd/CNPLeads.jsx";
 import BirthdayPopup from "./components/BirthdayPopup";
 import CrrFollowup from "./pages/CrrFollowup";
+import LeadQualification from "./Nbd/leadQualification/LeadQualification.jsx";;
+
 
 function App() {
   const { user } = useAuth();
@@ -79,6 +81,14 @@ function App() {
           element={
             <PrivateRoute requiredModule="nbd">
               <NBD_IN />
+            </PrivateRoute>
+          }
+        />
+        <Route
+          path="/nbd-in/lead-qualification"
+          element={
+            <PrivateRoute requiredModule="nbd">
+              <LeadQualification />
             </PrivateRoute>
           }
         />
@@ -236,13 +246,13 @@ function App() {
         />
 
         <Route
-  path="/channel-partner/crr-followup"
-  element={
-    <PrivateRoute>
-      <CrrFollowup />
-    </PrivateRoute>
-  }
-/>
+          path="/channel-partner/crr-followup"
+          element={
+            <PrivateRoute>
+              <CrrFollowup />
+            </PrivateRoute>
+          }
+        />
 
         {/* ============================================ */}
         {/* PROCESS ROUTES */}
