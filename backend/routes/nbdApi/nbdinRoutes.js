@@ -780,7 +780,7 @@
 //     };
 //   }
 
-//   // 3. Pichhli assignments padho — duplicate check + round-robin
+//   // 3. Pichhli assignments padho — duplicate check
 //   const assignRes = await sheets.spreadsheets.values.get({
 //     spreadsheetId: SPREADSHEET_ID,
 //     range: `'${FSR_ASSIGN_SHEET}'!A2:G`,
@@ -1143,6 +1143,7 @@
 
 const express = require("express");
 const router = express.Router();
+const { resolveRowAndCells, appendRemark: guardAppendRemark, sendRowError } = require("../../utils/rowGuard");
 
 const SPREADSHEET_ID = process.env.SPREADSHEET_ID;
 const NBD_SHEET_NAME = "END USER LEADS FMS";
@@ -1153,7 +1154,7 @@ const LEAD_QUAL_SPREADSHEET_ID = "17NsMDuq_woISO9CJTBh2e5BaZaKcSXkBEoEF6CNlDd0";
 const LEAD_QUAL_SHEET_NAME = "FMS";
 const LEAD_ASSIGN_LOGGER_SHEET = "Lead Assign Logger Sheet";
 
-// ✅ NEW — FSR round-robin assignment (Step 1 "Done" pe)
+// ✅ NEW — FSR project-wise assignment (Step 1 "Done" pe)
 const USER_SPREADSHEET_ID = process.env.USER_SPREADSHEET_ID; // USERS sheet wali file
 const USERS_SHEET = "USERS";                                  // A = Email, H = Projects
 const FSR_ASSIGN_SHEET = "FSR Lead Assignment";               // SPREADSHEET_ID wali file mein
@@ -1359,14 +1360,15 @@ async function appendToLeadAssignLogger(
 }
 
 // ============================================
-// ✅ NEW — FSR ROUND-ROBIN ASSIGNMENT
+// ✅ FSR PROJECT-WISE ASSIGNMENT (round-robin hata diya)
 // Step 1 mein lead "Done" hone par:
 //  1. Lead ka project (END USER LEADS FMS → Column F) lo
 //  2. USERS sheet mein dekho kis kis ke H column (Projects) mein ye project hai
 //     (sirf active + assignedModule "fsr" wale users)
-//  3. Un users mein 1-1 karke (round-robin) agla FSR chuno —
-//     "FSR Lead Assignment" sheet mein is project ki pichhli entry dekh ke
-//  4. "FSR Lead Assignment" sheet mein naya row: A = FSR Email + poora lead data
+//  3. Un SAARE FSRs ko lead assign hoti hai — sabko Field Visit mein dikhegi
+//  4. "FSR Lead Assignment" sheet mein har FSR ki ek row (same Assigned At):
+//     A = FSR Email + poora lead data
+//  Jo FSR site visit "Done" mark karega, AN mein usi ka code jayega.
 //
 // "FSR Lead Assignment" columns:
 //  A Email | B Assigned At | C Unique ID | D Customer Name | E Contact
@@ -1374,13 +1376,46 @@ async function appendToLeadAssignLogger(
 //  K BDM (Doer) | L Field Visit Date | M Pick & Drop | N Remarks
 //  O Important Note | P Assigned By
 // ============================================
+// ⚡ USERS sheet ka 5 minute ka cache (ye sheet kam badalti hai).
+//    Naya FSR / project jodne ke baad max 5 min mein asar dikhega.
+const USERS_CACHE_TTL = 5 * 60 * 1000;
+let _usersCache = { rows: null, at: 0, promise: null };
+
+async function getUsersRowsCached(sheets) {
+  const now = Date.now();
+  if (_usersCache.rows && now - _usersCache.at < USERS_CACHE_TTL) return _usersCache.rows;
+  if (_usersCache.promise) return _usersCache.promise; // ek saath aayi requests ek hi call share karein
+  _usersCache.promise = (async () => {
+    const r = await sheets.spreadsheets.values.get({
+      spreadsheetId: USER_SPREADSHEET_ID,
+      range: `'${USERS_SHEET}'!A2:H`,
+    });
+    _usersCache = { rows: r.data.values || [], at: Date.now(), promise: null };
+    return _usersCache.rows;
+  })();
+  try {
+    return await _usersCache.promise;
+  } finally {
+    _usersCache.promise = null;
+  }
+}
+
 async function assignLeadToFSR(sheets, rowIndex, extra = {}) {
-  // 1. Lead ka poora row padho
-  const leadRes = await sheets.spreadsheets.values.get({
-    spreadsheetId: SPREADSHEET_ID,
-    range: `'${NBD_SHEET_NAME}'!A${rowIndex}:AN${rowIndex}`,
-  });
-  const row = leadRes.data.values?.[0] || [];
+  // ⚡ 1 + 3. Lead row aur "FSR Lead Assignment" sheet ek hi batchGet mein (same file),
+  //    aur saath-saath USERS sheet (cache se) — pehle ye 3 calls ek ke baad ek hoti thi
+  const [batch, userRows] = await Promise.all([
+    sheets.spreadsheets.values.batchGet({
+      spreadsheetId: SPREADSHEET_ID,
+      ranges: [
+        `'${NBD_SHEET_NAME}'!A${rowIndex}:AN${rowIndex}`,
+        `'${FSR_ASSIGN_SHEET}'!A2:G`,
+      ],
+    }),
+    getUsersRowsCached(sheets),
+  ]);
+  const [leadRange, assignRange] = batch.data.valueRanges || [];
+  const row = leadRange?.values?.[0] || [];
+  const assignRows = assignRange?.values || [];
   const g = (i) => (row[i] ? String(row[i]).trim() : "");
 
   const uniqueId = g(1);
@@ -1396,11 +1431,7 @@ async function assignLeadToFSR(sheets, rowIndex, extra = {}) {
   const projectKey = normProject(project);
 
   // 2. USERS sheet se is project wale active FSR users
-  const usersRes = await sheets.spreadsheets.values.get({
-    spreadsheetId: USER_SPREADSHEET_ID,
-    range: `'${USERS_SHEET}'!A2:H`,
-  });
-  const allUsers = (usersRes.data.values || []).map((u) => ({
+  const allUsers = userRows.map((u) => ({
     email: String(u[0] || "").trim().toLowerCase(),
     module: String(u[4] || "").trim().toLowerCase(),
     status: String(u[5] || "").trim().toLowerCase() || "active",
@@ -1443,16 +1474,11 @@ async function assignLeadToFSR(sheets, rowIndex, extra = {}) {
     };
   }
 
-  // 3. Pichhli assignments padho — duplicate check + round-robin
-  const assignRes = await sheets.spreadsheets.values.get({
-    spreadsheetId: SPREADSHEET_ID,
-    range: `'${FSR_ASSIGN_SHEET}'!A2:G`,
-  });
-  const assignRows = assignRes.data.values || [];
+  // 3. Pichhli assignments (upar batchGet se aa chuki hain) — duplicate check
 
   // Ye lead pehle se assign hai?
   //  - USI project ke liye assign hai → dobara mat bhejo (duplicate)
-  //  - Project badal gaya hai → naye project ke FSR ko dobara assign karo
+  //  - Project badal gaya hai → naye project ke FSRs ko dobara assign karo
   //    (purani row history ke liye sheet mein rehti hai)
   let existing = null;
   for (let i = assignRows.length - 1; i >= 0; i--) {
@@ -1475,51 +1501,40 @@ async function assignLeadToFSR(sheets, rowIndex, extra = {}) {
     );
   }
 
-  // Is project ki aakhri entry kis FSR ko gayi thi
-  let lastEmail = "";
-  for (let i = assignRows.length - 1; i >= 0; i--) {
-    if (normProject(assignRows[i][6]) === projectKey) {
-      lastEmail = String(assignRows[i][0] || "").trim().toLowerCase();
-      break;
-    }
-  }
-  const lastIdx = candidates.indexOf(lastEmail);
-  const nextEmail = candidates[(lastIdx + 1) % candidates.length]; // lastIdx -1 ho to 0 se start
+  // 4. Project ke SAARE FSRs ko assign karo — har FSR ki ek row, sabka same timestamp
+  //    (pehle yahan round-robin se sirf 1 FSR chuna jaata tha)
+  const assignedAt = getCurrentTimestamp();
+  const leadCols = [
+    uniqueId,                                          // C Unique ID
+    g(2),                                              // D Customer Name
+    g(3),                                              // E Contact
+    g(4),                                              // F Interested In
+    project,                                           // G Project
+    g(6),                                              // H Lead Source
+    g(7),                                              // I Lead Gen No
+    g(8),                                              // J Lead Gen Name
+    g(38),                                             // K BDM (Doer)
+    extra.fieldVisitDate ? getPlannedDateTime(extra.fieldVisitDate) : "", // L
+    extra.pickAndDrop || g(18),                        // M Pick & Drop
+    extra.remarks || "",                               // N Remarks
+    g(10),                                             // O Important Note
+    extra.assignedBy || "",                            // P Assigned By
+  ];
 
-  // 4. FSR Lead Assignment sheet mein row add karo
   await sheets.spreadsheets.values.append({
     spreadsheetId: SPREADSHEET_ID,
     range: `'${FSR_ASSIGN_SHEET}'!A:P`,
     valueInputOption: "USER_ENTERED",
     insertDataOption: "INSERT_ROWS",
     requestBody: {
-      values: [
-        [
-          nextEmail,                                         // A Email
-          getCurrentTimestamp(),                             // B Assigned At
-          uniqueId,                                          // C Unique ID
-          g(2),                                              // D Customer Name
-          g(3),                                              // E Contact
-          g(4),                                              // F Interested In
-          project,                                           // G Project
-          g(6),                                              // H Lead Source
-          g(7),                                              // I Lead Gen No
-          g(8),                                              // J Lead Gen Name
-          g(38),                                             // K BDM (Doer)
-          extra.fieldVisitDate ? getPlannedDateTime(extra.fieldVisitDate) : "", // L
-          extra.pickAndDrop || g(18),                        // M Pick & Drop
-          extra.remarks || "",                               // N Remarks
-          g(10),                                             // O Important Note
-          extra.assignedBy || "",                            // P Assigned By
-        ],
-      ],
+      values: candidates.map((email) => [email, assignedAt, ...leadCols]), // A Email, B Assigned At
     },
   });
 
   console.log(
-    `✅ FSR assigned: ${uniqueId} (${project}) → ${nextEmail} [${candidates.length} FSR in rotation]`,
+    `✅ FSR assigned: ${uniqueId} (${project}) → ${candidates.join(", ")} [${candidates.length} FSR]`,
   );
-  return { assigned: true, email: nextEmail, project };
+  return { assigned: true, emails: candidates, email: candidates.join(", "), project };
 }
 
 async function getFilteredLeads(sheets, user) {
@@ -1598,7 +1613,7 @@ router.get("/nbdin", async (req, res) => {
 
 router.post("/nbdin/update", async (req, res) => {
   try {
-    const {
+    let {
       rowIndex,
       status,
       fieldVisitDate,
@@ -1613,6 +1628,11 @@ router.post("/nbdin/update", async (req, res) => {
       return res
         .status(400)
         .json({ success: false, error: "Missing required fields" });
+
+    // ✅ Row Guard — rowIndex ki row ka Unique ID check (row khiski ho to sahi row dhundho)
+    //    T (purane remarks) bhi isi call mein — pehle alag call hoti thi
+    const guard = await resolveRowAndCells(req.sheets, SPREADSHEET_ID, NBD_SHEET_NAME, rowIndex, leadInfo?.uniqueId, ["T"]);
+    rowIndex = guard.rowIndex;
 
     const timestamp = new Date()
       .toLocaleString("en-IN", { timeZone: "Asia/Kolkata", hour12: false })
@@ -1656,12 +1676,7 @@ router.post("/nbdin/update", async (req, res) => {
 
     // ✅ Remarks — APPEND with timestamp (new on top of old)
     if (remarks && String(remarks).trim() !== "") {
-      const appendedRemarks = await buildAppendedRemarks(
-        req.sheets,
-        NBD_SHEET_NAME,
-        `T${rowIndex}`,
-        remarks,
-      );
+      const appendedRemarks = guardAppendRemark(guard.cells.T, remarks);
       if (appendedRemarks) {
         updates.push({
           range: `'${NBD_SHEET_NAME}'!T${rowIndex}`,
@@ -1675,44 +1690,56 @@ router.post("/nbdin/update", async (req, res) => {
       requestBody: { valueInputOption: "USER_ENTERED", data: updates },
     });
 
+    // ⚡ Logger + Not Interested + FSR assignment — teeno ek saath (pehle ek ke baad ek).
+    //    Teeno apni error khud sambhalte hain, isliye ek fail ho to baaki chalte rehte hain.
+    const sideWrites = [];
+
     // ✅ HAR status change pe Logger
     if (leadInfo)
-      await appendToLogger(
-        req.sheets,
-        leadInfo,
-        "Step 1 - Follow Up",
-        status,
-        remarks || "",
-        req.user?.email,
+      sideWrites.push(
+        appendToLogger(
+          req.sheets,
+          leadInfo,
+          "Step 1 - Follow Up",
+          status,
+          remarks || "",
+          req.user?.email,
+        ),
       );
     if (status === "Not Interested" && leadInfo)
-      await appendToNotInterestedSheet(
-        req.sheets,
-        leadInfo,
-        "Step 1 - Follow Up",
-        notInterestedReason || "",
-        req.user?.email,
+      sideWrites.push(
+        appendToNotInterestedSheet(
+          req.sheets,
+          leadInfo,
+          "Step 1 - Follow Up",
+          notInterestedReason || "",
+          req.user?.email,
+        ),
       );
 
-    // ✅ NEW — "Done" pe lead ko project ke FSR ko 1-1 karke assign karo
+    // ✅ "Done" pe lead project ke saare FSRs ko assign hoti hai
     // (assignment fail ho to bhi Done update ho chuka hai — sirf log + response mein batao)
     let fsrAssignment = null;
     if (status === "Done") {
-      try {
-        fsrAssignment = await assignLeadToFSR(req.sheets, rowIndex, {
+      sideWrites.push(
+        assignLeadToFSR(req.sheets, rowIndex, {
           fieldVisitDate,
           pickAndDrop,
           remarks,
           assignedBy: req.user?.email || "",
-        });
-        if (!fsrAssignment.assigned) {
-          console.warn("⚠️ FSR assignment skipped:", fsrAssignment.reason);
-        }
-      } catch (e) {
-        console.error("❌ FSR assignment failed:", e.message);
-        fsrAssignment = { assigned: false, reason: e.message };
-      }
+        })
+          .then((r) => {
+            fsrAssignment = r;
+            if (!r.assigned) console.warn("⚠️ FSR assignment skipped:", r.reason);
+          })
+          .catch((e) => {
+            console.error("❌ FSR assignment failed:", e.message);
+            fsrAssignment = { assigned: false, reason: e.message };
+          }),
+      );
     }
+
+    await Promise.all(sideWrites);
 
     res.json({
       success: true,
@@ -1720,6 +1747,7 @@ router.post("/nbdin/update", async (req, res) => {
       fsrAssignment, // ✅ NEW — { assigned, email, reason }
     });
   } catch (error) {
+    if (sendRowError(res, error)) return;
     res.status(500).json({ success: false, error: error.message });
   }
 });

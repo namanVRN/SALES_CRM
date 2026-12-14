@@ -192,7 +192,7 @@
 //     mutationFn: updateAfterFieldVisitLead,
 //     onSuccess: () => {
 //       toast.success("Record updated successfully");
-//       queryClient.invalidateQueries(["afterFieldVisit"]);
+//       queryClient.invalidateQueries();
 //       handleCloseModal();
 //     },
 //     onError: (error) => {
@@ -1966,8 +1966,8 @@ function AfterFieldVisitFollowUp() {
     queryKey: ["afterFieldVisit"],
     queryFn: fetchAfterFieldVisitData,
     select: (res) => res?.data || [],
-    staleTime: 0,
-    refetchOnWindowFocus: true,
+    staleTime: 1000 * 60,       // ⚡ pehle 0 — har baar tab pe aate hi poori sheet dobara padhi jaati thi
+    refetchOnWindowFocus: true, // tab pe wapas aane par refresh (1 min se purana ho tab)
   });
 
   const isPlannedDateUrgent = (plannedDateStr) => {
@@ -2104,15 +2104,39 @@ function AfterFieldVisitFollowUp() {
     });
   };
 
+  // ⚡ Optimistic UI — Submit dabate hi modal band + row update/hat jaati hai,
+  //    server ka kaam background mein. Fail hua to row wapas aa jaati hai.
   const updateMutation = useMutation({
     mutationFn: updateAfterFieldVisitLead,
+    onMutate: async (vars) => {
+      handleCloseModal();
+      await queryClient.cancelQueries({ queryKey: ["afterFieldVisit"] });
+      const previous = queryClient.getQueryData(["afterFieldVisit"]);
+      queryClient.setQueryData(["afterFieldVisit"], (old) => {
+        if (!old?.data) return old;
+        const stayStatus = ["No conversation", "Next Follow Up", "Next Field Visit Required"].includes(vars.status)
+          ? vars.status // in statuses pe lead isi list mein rehti hai
+          : null; // Done / Not Interested — list se hat jaati hai;
+        const data = stayStatus
+          ? old.data.map((r) =>
+              r.rowIndex === vars.rowIndex ? { ...r, status: stayStatus } : r,
+            )
+          : old.data.filter((r) => r.rowIndex !== vars.rowIndex);
+        return { ...old, data, total: data.length };
+      });
+      return { previous };
+    },
     onSuccess: () => {
       toast.success("Record updated successfully");
-      queryClient.invalidateQueries(["afterFieldVisit"]);
-      handleCloseModal();
     },
-    onError: (error) => {
-      toast.error(error?.response?.data?.message || "Failed to update");
+    onError: (error, _vars, ctx) => {
+      if (ctx?.previous) queryClient.setQueryData(["afterFieldVisit"], ctx.previous);
+      toast.error("Update fail hua — dobara try karein: " + (error?.response?.data?.message || error?.response?.data?.error || error.message));
+    },
+    onSettled: () => {
+      // Server ka asli data lao. Saari lists "purani" mark — khuli list turant reload,
+      // baaki (jaise agle step ki list) us page pe jaate hi nayi aayengi
+      queryClient.invalidateQueries();
     },
   });
 
@@ -2153,7 +2177,7 @@ function AfterFieldVisitFollowUp() {
         .then((r) => r.data),
     onSuccess: (d) => {
       toast.success(d.message || "Project updated!");
-      queryClient.invalidateQueries(["afterFieldVisit"]);
+      queryClient.invalidateQueries();
       closeProjectEdit();
     },
     onError: (e) => {

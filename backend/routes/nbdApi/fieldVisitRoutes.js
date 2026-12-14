@@ -1187,6 +1187,7 @@
 
 const express = require("express");
 const router = express.Router();
+const { resolveRowAndCells, appendRemark: guardAppendRemark, sendRowError } = require("../../utils/rowGuard");
 
 const SPREADSHEET_ID = process.env.SPREADSHEET_ID;
 const NBD_SHEET_NAME = "END USER LEADS FMS";
@@ -1201,7 +1202,9 @@ const CP_FMS_PROJECT_COL = "N";
 // ✅ NEW — FSR Lead Assignment sheet (SPREADSHEET_ID wali file mein)
 const FSR_ASSIGN_SHEET = "FSR Lead Assignment";
 
-// Har Unique ID ka LATEST assignment (sheet ka sabse neeche wala row) -> { email, project }
+// Har Unique ID ka LATEST assignment -> { emails: [...], project }
+// Ek lead project ke saare FSRs ko assign hoti hai (har FSR ki ek row, same Assigned At).
+// Latest batch (same Assigned At + same project) ke saare emails lete hain.
 async function getLatestFsrAssignments(sheets) {
   const map = {};
   try {
@@ -1212,7 +1215,15 @@ async function getLatestFsrAssignments(sheets) {
     (resp.data.values || []).forEach((r) => {
       const uid = String(r[2] || "").trim();
       const email = String(r[0] || "").trim().toLowerCase();
-      if (uid && email) map[uid] = { email, project: String(r[6] || "").trim() };
+      if (!uid || !email) return;
+      const at = String(r[1] || "").trim();
+      const project = String(r[6] || "").trim();
+      const cur = map[uid];
+      if (cur && cur.at === at && cur.project === project) {
+        if (!cur.emails.includes(email)) cur.emails.push(email);
+      } else {
+        map[uid] = { emails: [email], at, project }; // naya batch → purana replace
+      }
     });
   } catch (e) {
     console.error("❌ FSR Lead Assignment read failed:", e.message);
@@ -1378,6 +1389,29 @@ async function buildAppendedRemarks(sheets, sheetName, cellRange, newRemark) {
   return existing.trim() ? `${existing.trim()}\n${timestamped}` : timestamped;
 }
 
+// ⚡ Ek row ke kai cells ek hi API call (batchGet) mein -> { U: "...", W: "...", ... }
+async function readRowCells(sheets, sheetName, rowIndex, cols) {
+  const out = {};
+  cols.forEach((c) => (out[c] = ""));
+  // Fail ho to error upar jaane do — warna khaali remarks/count se purana data mit jaata
+  const r = await sheets.spreadsheets.values.batchGet({
+    spreadsheetId: SPREADSHEET_ID,
+    ranges: cols.map((c) => `'${sheetName}'!${c}${rowIndex}`),
+  });
+  (r.data.valueRanges || []).forEach((vr, i) => {
+    out[cols[i]] = String(vr.values?.[0]?.[0] ?? "");
+  });
+  return out;
+}
+
+// Purane remarks ke neeche naya remark timestamp ke saath (bina extra API call)
+function appendRemark(existing, newRemark) {
+  if (!newRemark || !String(newRemark).trim()) return null;
+  const timestamped = `${getShortTimestamp()} ${String(newRemark).trim()}`;
+  const old = String(existing || "").trim();
+  return old ? `${old}\n${timestamped}` : timestamped;
+}
+
 async function appendToLogger(
   sheets,
   leadInfo,
@@ -1513,13 +1547,17 @@ async function getFilteredLeads(sheets, user) {
 
 router.get("/list", async (req, res) => {
   try {
-    const leads = await getFilteredLeads(req.sheets, req.user);
+    // ⚡ Dono sheets ek saath padho (pehle ek ke baad ek padhi jaati thi)
+    const [leads, assignMap] = await Promise.all([
+      getFilteredLeads(req.sheets, req.user),
+      getLatestFsrAssignments(req.sheets),
+    ]);
 
-    // ✅ NEW — har lead ke saath uska assigned FSR (latest assignment)
-    const assignMap = await getLatestFsrAssignments(req.sheets);
+    // ✅ NEW — har lead ke saath uske assigned FSRs (latest assignment, project ke saare FSR)
     leads.forEach((l) => {
       const a = assignMap[String(l.uniqueId || "").trim()];
-      l.assignedFsr = a ? a.email : "";
+      l.assignedFsrs = a ? a.emails : [];
+      l.assignedFsr = a ? a.emails.join(", ") : "";
       l.assignedFsrProject = a ? a.project : "";
     });
 
@@ -1534,7 +1572,7 @@ router.get("/list", async (req, res) => {
 
 router.post("/update", async (req, res) => {
   try {
-    const {
+    let {
       rowIndex,
       status,
       remarks,
@@ -1566,17 +1604,15 @@ router.post("/update", async (req, res) => {
       });
     }
 
-        // ✅ NEW — Check current status BEFORE any update
-    let currentStatus = "";
-    try {
-      const statusCheck = await req.sheets.spreadsheets.values.get({
-        spreadsheetId: SPREADSHEET_ID,
-        range: `'${NBD_SHEET_NAME}'!W${rowIndex}`,
-      });
-      currentStatus = (statusCheck.data.values?.[0]?.[0] || "").trim().toLowerCase();
-    } catch (e) {}
+    // ⚡ Ek hi batchGet mein U (Planned), W (Status), Y (Remarks), Z (Count) —
+    //    pehle ye 4 alag-alag calls thi, ek ke baad ek
+    // ✅ Row Guard — rowIndex ki row ka Unique ID check (row khiski ho to sahi row dhundho)
+    const guard = await resolveRowAndCells(req.sheets, SPREADSHEET_ID, NBD_SHEET_NAME, rowIndex, leadInfo?.uniqueId, ["U", "W", "Y", "Z"]);
+    rowIndex = guard.rowIndex;
+    const cells = guard.cells;
+    const currentStatus = cells.W.trim().toLowerCase();
 
-    // ✅ NEW — Block update if already Done / Not Interested / final state
+    // ✅ Block update if already Done / Not Interested / final state
     const finalStatuses = ["done", "not interested"];
     if (finalStatuses.includes(currentStatus)) {
       return res.status(409).json({
@@ -1591,15 +1627,7 @@ router.post("/update", async (req, res) => {
     const timestamp = getCurrentTimestamp();
 
     // Followup Count increment
-    let currentFollowupCount = 0;
-    try {
-      const cr = await req.sheets.spreadsheets.values.get({
-        spreadsheetId: SPREADSHEET_ID,
-        range: `'${NBD_SHEET_NAME}'!Z${rowIndex}`,
-      });
-      currentFollowupCount = parseInt(cr.data.values?.[0]?.[0]) || 0;
-    } catch (e) {}
-    const newFollowupCount = currentFollowupCount + 1;
+    const newFollowupCount = (parseInt(cells.Z) || 0) + 1;
     updates.push({
       range: `'${NBD_SHEET_NAME}'!Z${rowIndex}`,
       values: [[newFollowupCount]],
@@ -1645,28 +1673,11 @@ router.post("/update", async (req, res) => {
         range: `'${NBD_SHEET_NAME}'!W${rowIndex}`,
         values: [["Not Interested"]],
       });
-      if (leadInfo)
-        await appendToNotInterestedSheet(
-          req.sheets,
-          leadInfo,
-          "Step 2 - Field Visit",
-          notInterestedReason || "",
-          req.user?.email,
-        );
     } else if (status === "Call Not Picked") {
       loggerStatus = "Call Not Picked";
 
-      // CNP — auto +7 days to planned date
-      let existingPlannedDate = "";
-      try {
-        const pd = await req.sheets.spreadsheets.values.get({
-          spreadsheetId: SPREADSHEET_ID,
-          range: `'${NBD_SHEET_NAME}'!U${rowIndex}`,
-        });
-        existingPlannedDate = pd.data.values?.[0]?.[0] || "";
-      } catch (e) {}
-
-      const newPlannedDate = addDaysToSheetDate(existingPlannedDate, 7);
+      // CNP — auto +7 days to planned date (U upar batchGet se aa chuka hai)
+      const newPlannedDate = addDaysToSheetDate(cells.U, 7);
 
       updates.push({
         range: `'${NBD_SHEET_NAME}'!U${rowIndex}`,
@@ -1692,35 +1703,43 @@ router.post("/update", async (req, res) => {
       });
     }
 
-    // Remarks — timestamp ke saath append
-    if (remarks && String(remarks).trim() !== "") {
-      const appended = await buildAppendedRemarks(
-        req.sheets,
-        NBD_SHEET_NAME,
-        `Y${rowIndex}`,
-        remarks,
-      );
-      if (appended)
-        updates.push({
-          range: `'${NBD_SHEET_NAME}'!Y${rowIndex}`,
-          values: [[appended]],
-        });
-    }
+    // Remarks — timestamp ke saath append (purane remarks Y upar batchGet se aa chuke hain)
+    const appended = appendRemark(cells.Y, remarks);
+    if (appended)
+      updates.push({
+        range: `'${NBD_SHEET_NAME}'!Y${rowIndex}`,
+        values: [[appended]],
+      });
 
     await req.sheets.spreadsheets.values.batchUpdate({
       spreadsheetId: SPREADSHEET_ID,
       requestBody: { valueInputOption: "USER_ENTERED", data: updates },
     });
 
-    if (leadInfo)
-      await appendToLogger(
-        req.sheets,
-        leadInfo,
-        "Step 2 - Field Visit",
-        loggerStatus,
-        remarks || "",
-        req.user?.email,
-      );
+    // ⚡ Logger + Not Interested ek saath (dono apni error khud sambhalte hain)
+    if (leadInfo) {
+      const sideWrites = [
+        appendToLogger(
+          req.sheets,
+          leadInfo,
+          "Step 2 - Field Visit",
+          loggerStatus,
+          remarks || "",
+          req.user?.email,
+        ),
+      ];
+      if (loggerStatus === "Not Interested")
+        sideWrites.push(
+          appendToNotInterestedSheet(
+            req.sheets,
+            leadInfo,
+            "Step 2 - Field Visit",
+            notInterestedReason || "",
+            req.user?.email,
+          ),
+        );
+      await Promise.all(sideWrites);
+    }
 
     let responseMessage = "Field Visit Done";
     if (rescheduleDate) {
@@ -1743,6 +1762,7 @@ router.post("/update", async (req, res) => {
       newFollowupCount,
     });
   } catch (error) {
+    if (sendRowError(res, error)) return;
     res.status(500).json({ success: false, error: error.message });
   }
 });

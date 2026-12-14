@@ -226,7 +226,7 @@
 //     mutationFn: updateFieldVisitLead,
 //     onSuccess: (d) => {
 //       toast.success(d.message || "Updated!");
-//       queryClient.invalidateQueries(["fieldVisit"]);
+//       queryClient.invalidateQueries();
 //       handleCloseModal();
 //     },
 //     onError: (e) => {
@@ -236,7 +236,7 @@
 //         e.response.data.message || 
 //         "Yeh lead pehle hi process ho chuki hai. Refresh karo."
 //       );
-//       queryClient.invalidateQueries(["fieldVisit"]);  // Force refresh
+//       queryClient.invalidateQueries();  // Force refresh
 //       handleCloseModal();
 //       return;
 //     }
@@ -247,7 +247,7 @@
 //     mutationFn: assignNBDINLead,
 //     onSuccess: (d) => {
 //       toast.success(d.message || "Assigned");
-//       queryClient.invalidateQueries(["fieldVisit"]);
+//       queryClient.invalidateQueries();
 //       setAssigningLeadId(null);
 //     },
 //     onError: (e) => {
@@ -2354,7 +2354,7 @@
 //     mutationFn: updateFieldVisitLead,
 //     onSuccess: (d) => {
 //       toast.success(d.message || "Updated!");
-//       queryClient.invalidateQueries(["fieldVisit"]);
+//       queryClient.invalidateQueries();
 //       handleCloseModal();
 //     },
 //     onError: (e) => {
@@ -2364,7 +2364,7 @@
 //         e.response.data.message ||
 //         "Yeh lead pehle hi process ho chuki hai. Refresh karo."
 //       );
-//       queryClient.invalidateQueries(["fieldVisit"]);  // Force refresh
+//       queryClient.invalidateQueries();  // Force refresh
 //       handleCloseModal();
 //       return;
 //     }
@@ -2375,7 +2375,7 @@
 //     mutationFn: assignNBDINLead,
 //     onSuccess: (d) => {
 //       toast.success(d.message || "Assigned");
-//       queryClient.invalidateQueries(["fieldVisit"]);
+//       queryClient.invalidateQueries();
 //       setAssigningLeadId(null);
 //     },
 //     onError: (e) => {
@@ -2420,7 +2420,7 @@
 //         .then((r) => r.data),
 //     onSuccess: (d) => {
 //       toast.success(d.message || "Project updated!");
-//       queryClient.invalidateQueries(["fieldVisit"]);
+//       queryClient.invalidateQueries();
 //       closeProjectEdit();
 //     },
 //     onError: (e) => {
@@ -4462,35 +4462,26 @@ const FSR_LIST = [
 // ✅ NEW — Login user ke Projects (USERS sheet → Column H) se data filter
 // "Project A, Project B" -> sirf in projects ki rows dikhengi
 // Admin / assignedModule "all" / Projects khaali / "all" -> sab dikhega
+//
+// FSR: project ke SAARE FSRs ko us project ki saari leads dikhti hain
+// ("FSR Lead Assignment" wala round-robin ab visibility ke liye use nahi hota).
+// Jo FSR site visit "Done" mark karega, AN column mein usi ka code jayega —
+// aage Follow-up / Meeting usi FSR ko dikhegi.
 // ============================================
+// Backend (assignLeadToFSR) jaisa hi normalize: chhote letters + extra spaces hatao
+const normProject = (s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
+
 const filterByUserProjects = (rows = [], user) => {
   if (!user) return [];
   if (user.role === "admin" || user.assignedModule === "all") return rows;
 
   const raw = user.projects;
-  const list = Array.isArray(raw) ? raw : String(raw || "").split(",");
-  const allowed = list
-    .map((x) => String(x).trim().toLowerCase())
-    .filter(Boolean);
+  // H column: comma / semicolon / slash / | / new line — backend jaisa hi
+  const list = Array.isArray(raw) ? raw : String(raw || "").split(/[,;/|\n]+/);
+  const allowed = list.map(normProject).filter(Boolean);
 
-  const projectFiltered =
-    allowed.length === 0 || allowed.includes("all")
-      ? rows
-      : rows.filter((r) =>
-          allowed.includes(String(r.projectSelection || "").trim().toLowerCase()),
-        );
-
-  // ✅ NEW — FSR login: "FSR Lead Assignment" sheet se match
-  // Lead ka latest assignment jis FSR ko hai, sirf usko dikhegi
-  // Jin leads ka sheet mein koi assignment nahi (purani leads), wo pehle jaise project filter se dikhengi
-  if (String(user.assignedModule || "").trim().toLowerCase() === "fsr") {
-    const me = String(user.email || "").trim().toLowerCase();
-    return projectFiltered.filter(
-      (r) => !r.assignedFsr || String(r.assignedFsr).trim().toLowerCase() === me,
-    );
-  }
-
-  return projectFiltered;
+  if (allowed.length === 0 || allowed.includes("all")) return rows;
+  return rows.filter((r) => allowed.includes(normProject(r.projectSelection)));
 };
 
 function FieldVisit() {
@@ -4548,9 +4539,9 @@ function FieldVisit() {
     queryKey: ["fieldVisit"],
     queryFn: fetchFieldVisitData,
     select: (res) => filterByUserProjects(res?.data || [], user), // ✅ CHANGED — project filter
-  staleTime: 1000 * 30,        // ✅ 30 seconds only
-  refetchOnWindowFocus: true,   // ✅ Refresh when user comes back to tab
-  refetchInterval: 1000 * 60,   // ✅ Auto-refresh every 1 minute
+    staleTime: 1000 * 60,           // 1 minute tak data fresh
+    refetchOnWindowFocus: true,     // tab pe wapas aane par refresh
+    refetchInterval: 1000 * 60 * 4, // ⚡ Auto-refresh 4 minute (pehle 1 min — Google quota pe load)
 
   });
 
@@ -4695,32 +4686,66 @@ const handleDateTimeChange = (field, value) => {
   setFormData({ ...formData, [field]: value });
 };
 
+  // ⚡ Optimistic UI — Submit dabate hi modal band + row list se hat jaati hai,
+  //    server ka kaam background mein. Fail hua to row wapas aa jaati hai.
   const updateMutation = useMutation({
     mutationFn: updateFieldVisitLead,
+    onMutate: async (vars) => {
+      handleCloseModal();
+      await queryClient.cancelQueries({ queryKey: ["fieldVisit"] });
+      const previous = queryClient.getQueryData(["fieldVisit"]);
+      queryClient.setQueryData(["fieldVisit"], (old) => {
+        if (!old?.data) return old;
+        const isReschedule = !!(vars.rescheduleDate && String(vars.rescheduleDate).trim());
+        let data;
+        if (isReschedule) {
+          // Reschedule / COLD / Next Followup — lead list mein rehti hai, sirf status badlo
+          const newStatus =
+            vars.actionType === "cold"
+              ? "COLD"
+              : vars.actionType === "next-followup"
+                ? "Next Followup Required"
+                : "Rescheduled";
+          data = old.data.map((r) =>
+            r.rowIndex === vars.rowIndex ? { ...r, status: newStatus } : r,
+          );
+        } else {
+          // Done / Not Interested / Call Not Picked — lead is list se nikal jaati hai
+          data = old.data.filter((r) => r.rowIndex !== vars.rowIndex);
+        }
+        return { ...old, data, total: data.length };
+      });
+      return { previous };
+    },
     onSuccess: (d) => {
       toast.success(d.message || "Updated!");
-      queryClient.invalidateQueries(["fieldVisit"]);
-      handleCloseModal();
     },
-    onError: (e) => {
-       // ✅ NEW — Specific handling for already processed leads
-    if (e?.response?.data?.error === "LEAD_ALREADY_PROCESSED") {
+    onError: (e, _vars, ctx) => {
+      // ✅ Lead pehle hi kisi aur ne process kar di — row hati hi rehne do
+      if (e?.response?.data?.error === "LEAD_ALREADY_PROCESSED") {
+        toast.error(
+          e.response.data.message ||
+          "Yeh lead pehle hi process ho chuki hai. Refresh karo."
+        );
+        return;
+      }
+      // Fail — row wapas lao
+      if (ctx?.previous) queryClient.setQueryData(["fieldVisit"], ctx.previous);
       toast.error(
-        e.response.data.message ||
-        "Yeh lead pehle hi process ho chuki hai. Refresh karo."
+        (e?.response?.data?.message || "Update fail hua") + " — dobara try karein",
       );
-      queryClient.invalidateQueries(["fieldVisit"]);  // Force refresh
-      handleCloseModal();
-      return;
-    }
-      toast.error(e?.response?.data?.message || "Failed to update");
+    },
+    onSettled: () => {
+      // Server ka asli data lao. Saari lists "purani" mark — khuli list turant reload,
+      // baaki (jaise agle step ki list) us page pe jaate hi nayi aayengi
+      queryClient.invalidateQueries();
     },
   });
   const assignMutation = useMutation({
     mutationFn: assignNBDINLead,
     onSuccess: (d) => {
       toast.success(d.message || "Assigned");
-      queryClient.invalidateQueries(["fieldVisit"]);
+      queryClient.invalidateQueries();
       setAssigningLeadId(null);
     },
     onError: (e) => {
@@ -4765,7 +4790,7 @@ const handleDateTimeChange = (field, value) => {
         .then((r) => r.data),
     onSuccess: (d) => {
       toast.success(d.message || "Project updated!");
-      queryClient.invalidateQueries(["fieldVisit"]);
+      queryClient.invalidateQueries();
       closeProjectEdit();
     },
     onError: (e) => {

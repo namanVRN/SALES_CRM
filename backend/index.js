@@ -1,6 +1,3 @@
-
-
-
 require("dotenv").config();
 const express = require("express");
 
@@ -19,7 +16,9 @@ app.use((req, res, next) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, PATCH");
   res.setHeader("Access-Control-Allow-Headers", "*");
-  res.setHeader("Access-Control-Max-Age", "0");
+  // ⚡ Browser preflight (OPTIONS) ko 2 ghante cache kare — pehle "0" tha, to HAR API call
+  //    se pehle ek extra OPTIONS request jaati thi (har update pe ek faltu round-trip)
+  res.setHeader("Access-Control-Max-Age", "7200");
   
   // Handle preflight
   if (req.method === "OPTIONS") {
@@ -33,7 +32,12 @@ app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 
 app.use((req, res, next) => {
-  console.log(`📥 ${req.method} ${req.path} - Origin: ${req.headers.origin || "none"}`);
+  // ⏱ Har request ka time log — Vercel logs mein "⏱" search karke slow API dikh jaayegi
+  const t = Date.now();
+  res.on("finish", () => {
+    const ms = Date.now() - t;
+    console.log(`⏱ ${req.method} ${req.originalUrl} ${res.statusCode} ${ms}ms${ms > 3000 ? " 🐢 SLOW" : ""}`);
+  });
   next();
 });
 

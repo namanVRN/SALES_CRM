@@ -47,6 +47,7 @@ function MeetingNbd() {
     queryFn: fetchMeetingNbdData,
     select: (res) => res?.data || [],
     staleTime: 1000 * 60 * 5,
+    refetchOnWindowFocus: false, // ⚡ har tab-switch pe poori sheet dobara mat padho
   });
 
   const isPlannedDateUrgent = (plannedDateStr) => {
@@ -163,17 +164,41 @@ function MeetingNbd() {
     setFormData({ ...formData, [field]: value });
   };
 
+  // ⚡ Optimistic UI — Submit dabate hi modal band + row update/hat jaati hai,
+  //    server ka kaam background mein. Fail hua to row wapas aa jaati hai.
   const updateMutation = useMutation({
     mutationFn: updateMeetingNbdLead,
+    onMutate: async (vars) => {
+      handleCloseModal();
+      await queryClient.cancelQueries({ queryKey: ["meetingNbd"] });
+      const previous = queryClient.getQueryData(["meetingNbd"]);
+      queryClient.setQueryData(["meetingNbd"], (old) => {
+        if (!old?.data) return old;
+        const stayStatus = vars.rescheduleDate
+          ? "Rescheduled" // Reschedule — lead list mein rehti hai
+          : vars.status === "Next Field Visit Required" && vars.nextFieldVisitDate
+            ? "Next Field Visit Required"
+            : null; // Done / Not Interested / Negotiation Failed / Deal Not Done — list se hat jaati hai;
+        const data = stayStatus
+          ? old.data.map((r) =>
+              r.rowIndex === vars.rowIndex ? { ...r, status: stayStatus } : r,
+            )
+          : old.data.filter((r) => r.rowIndex !== vars.rowIndex);
+        return { ...old, data, total: data.length };
+      });
+      return { previous };
+    },
     onSuccess: () => {
       toast.success("Meeting updated successfully!");
-      queryClient.invalidateQueries(["meetingNbd"]);
-      handleCloseModal();
     },
-    onError: (error) => {
-      toast.error(
-        "Error: " + (error?.response?.data?.message || error.message),
-      );
+    onError: (error, _vars, ctx) => {
+      if (ctx?.previous) queryClient.setQueryData(["meetingNbd"], ctx.previous);
+      toast.error("Update fail hua — dobara try karein: " + (error?.response?.data?.message || error?.response?.data?.error || error.message));
+    },
+    onSettled: () => {
+      // Server ka asli data lao. Saari lists "purani" mark — khuli list turant reload,
+      // baaki (jaise agle step ki list) us page pe jaate hi nayi aayengi
+      queryClient.invalidateQueries();
     },
   });
 

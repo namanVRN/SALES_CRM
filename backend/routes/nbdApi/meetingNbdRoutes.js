@@ -1,5 +1,6 @@
 const express = require("express");
 const router = express.Router();
+const { resolveRowAndCells, appendRemark: guardAppendRemark, sendRowError } = require("../../utils/rowGuard");
 
 const SPREADSHEET_ID = process.env.SPREADSHEET_ID;
 const SHEET_NAME = "END USER LEADS FMS";
@@ -106,6 +107,29 @@ async function buildAppendedRemarks(sheets, sheetName, cellRange, newRemark) {
   } catch (e) {}
   const timestamped = `${getShortTimestamp()} ${String(newRemark).trim()}`;
   return existing.trim() ? `${existing.trim()}\n${timestamped}` : timestamped;
+}
+
+// ⚡ Ek row ke kai cells ek hi API call (batchGet) mein -> { AF: "...", AG: "..." }
+//    Fail ho to error upar jaane do — warna khaali count/remarks se purana data mit jaata
+async function readRowCells(sheets, sheetName, rowIndex, cols) {
+  const out = {};
+  cols.forEach((c) => (out[c] = ""));
+  const r = await sheets.spreadsheets.values.batchGet({
+    spreadsheetId: SPREADSHEET_ID,
+    ranges: cols.map((c) => `'${sheetName}'!${c}${rowIndex}`),
+  });
+  (r.data.valueRanges || []).forEach((vr, i) => {
+    out[cols[i]] = String(vr.values?.[0]?.[0] ?? "");
+  });
+  return out;
+}
+
+// Purane remarks ke neeche naya remark timestamp ke saath (bina extra API call)
+function appendRemark(existing, newRemark) {
+  if (!newRemark || !String(newRemark).trim()) return null;
+  const timestamped = `${getShortTimestamp()} ${String(newRemark).trim()}`;
+  const old = String(existing || "").trim();
+  return old ? `${old}\n${timestamped}` : timestamped;
 }
 
 async function appendToLogger(
@@ -277,7 +301,7 @@ router.get("/list", async (req, res) => {
 
 router.post("/update", async (req, res) => {
   try {
-    const {
+    let {
       rowIndex,
       status,
       rescheduleDate,
@@ -293,23 +317,32 @@ router.post("/update", async (req, res) => {
 
     const timestamp = getCurrentTimestamp();
     const updates = [];
-    let currentFollowupCount = 0;
-    try {
-      const cr = await req.sheets.spreadsheets.values.get({
-        spreadsheetId: SPREADSHEET_ID,
-        range: `'${SHEET_NAME}'!Z${rowIndex}`,
-      });
-      currentFollowupCount = parseInt(cr.data.values?.[0]?.[0]) || 0;
-    } catch (e) {}
-    const newFollowupCount = currentFollowupCount + 1;
+    // ⚡ Z (count) aur AL (remarks) ek hi batchGet mein — pehle 2 alag calls
+    // ✅ Row Guard — rowIndex ki row ka Unique ID check (row khiski ho to sahi row dhundho)
+    const guard = await resolveRowAndCells(req.sheets, SPREADSHEET_ID, SHEET_NAME, rowIndex, leadInfo?.uniqueId, ["Z", "AL"]);
+    rowIndex = guard.rowIndex;
+    const cells = guard.cells;
+    const newFollowupCount = (parseInt(cells.Z) || 0) + 1;
     updates.push({
       range: `'${SHEET_NAME}'!Z${rowIndex}`,
       values: [[newFollowupCount]],
     });
 
+    // ✅ Actual (AI) — HAR update pe us waqt ka time (Reschedule / Next Field Visit bhi),
+    //    Field Visit aur After Field Visit jaisa hi
+    updates.push({
+      range: `'${SHEET_NAME}'!AI${rowIndex}`,
+      values: [[timestamp]],
+    });
+
+    // ⚠️ AH (Planned) mein sheet ka ARRAY FORMULA hai (AH18 se neeche):
+    //    AC = "Done" ho to  AH = AD (Deal Meeting Date), warna AB + 30 working days.
+    //    AH mein seedha kuch likhne se formula toot-ta hai (#REF! → poora AH column khaali
+    //    → Meeting list se saari leads gayab). Isliye nayi date AD mein likho — formula
+    //    use apne aap AH mein le aata hai. AH ko code kabhi nahi chhoota.
     if (rescheduleDate && String(rescheduleDate).trim() !== "") {
       updates.push({
-        range: `'${SHEET_NAME}'!AH${rowIndex}`,
+        range: `'${SHEET_NAME}'!AD${rowIndex}`,
         values: [[getPlannedDateTime(rescheduleDate)]],
       });
       updates.push({
@@ -322,7 +355,7 @@ router.post("/update", async (req, res) => {
       String(nextFieldVisitDate).trim() !== ""
     ) {
       updates.push({
-        range: `'${SHEET_NAME}'!AH${rowIndex}`,
+        range: `'${SHEET_NAME}'!AD${rowIndex}`,
         values: [[getPlannedDateTime(nextFieldVisitDate)]],
       });
       updates.push({
@@ -332,62 +365,55 @@ router.post("/update", async (req, res) => {
     } else if (
       ["Not Interested", "Negotiation Failed", "Deal Not Done"].includes(status)
     ) {
-      updates.push({
-        range: `'${SHEET_NAME}'!AI${rowIndex}`,
-        values: [[timestamp]],
-      });
+      // Planned (AH) record ke liye rehne do — sirf Actual + Status
       updates.push({
         range: `'${SHEET_NAME}'!AJ${rowIndex}`,
         values: [[status]],
       });
-      updates.push({ range: `'${SHEET_NAME}'!AH${rowIndex}`, values: [[""]] });
-      if (leadInfo)
-        await appendToNotInterestedSheet(
-          req.sheets,
-          leadInfo,
-          "Step 4 - Meeting",
-          notInterestedReason || "",
-          req.user?.email,
-        );
     } else {
-      updates.push({
-        range: `'${SHEET_NAME}'!AI${rowIndex}`,
-        values: [[timestamp]],
-      });
       updates.push({
         range: `'${SHEET_NAME}'!AJ${rowIndex}`,
         values: [[status || "Done"]],
       });
     }
 
-    // ✅ Remarks — APPEND with timestamp
-    if (remarks && String(remarks).trim() !== "") {
-      const appended = await buildAppendedRemarks(
-        req.sheets,
-        SHEET_NAME,
-        `AL${rowIndex}`,
-        remarks,
-      );
-      if (appended)
-        updates.push({
-          range: `'${SHEET_NAME}'!AL${rowIndex}`,
-          values: [[appended]],
-        });
-    }
+    // ✅ Remarks — timestamp ke saath append (purane AL upar batchGet se aa chuke hain)
+    const appended = appendRemark(cells.AL, remarks);
+    if (appended)
+      updates.push({
+        range: `'${SHEET_NAME}'!AL${rowIndex}`,
+        values: [[appended]],
+      });
 
     await req.sheets.spreadsheets.values.batchUpdate({
       spreadsheetId: SPREADSHEET_ID,
       requestBody: { valueInputOption: "USER_ENTERED", data: updates },
     });
-    if (leadInfo)
-      await appendToLogger(
-        req.sheets,
-        leadInfo,
-        "Step 4 - Meeting",
-        status || "Done",
-        remarks || "",
-        req.user?.email,
-      );
+
+    // ⚡ Logger + Not Interested ek saath (dono apni error khud sambhalte hain)
+    if (leadInfo) {
+      const sideWrites = [
+        appendToLogger(
+          req.sheets,
+          leadInfo,
+          "Step 4 - Meeting",
+          status || "Done",
+          remarks || "",
+          req.user?.email,
+        ),
+      ];
+      if (["Not Interested", "Negotiation Failed", "Deal Not Done"].includes(status))
+        sideWrites.push(
+          appendToNotInterestedSheet(
+            req.sheets,
+            leadInfo,
+            "Step 4 - Meeting",
+            notInterestedReason || "",
+            req.user?.email,
+          ),
+        );
+      await Promise.all(sideWrites);
+    }
 
     res.json({
       success: true,
@@ -403,6 +429,7 @@ router.post("/update", async (req, res) => {
       newFollowupCount,
     });
   } catch (err) {
+    if (sendRowError(res, err)) return;
     res.status(500).json({ success: false, error: err.message });
   }
 });

@@ -56,7 +56,7 @@ function CNPLeads() {
     select: (res) => res?.data || [],
     staleTime: 1000 * 30,        // ✅ 30 seconds only
     refetchOnWindowFocus: true,   // ✅ Refresh when user comes back to tab
-    refetchInterval: 1000 * 60,   // ✅ Auto-refresh every 1 minute
+    refetchInterval: 1000 * 60 * 4, // ⚡ Auto-refresh 4 minute (pehle 1 min — Google quota pe load)
 
   });
 

@@ -189,7 +189,7 @@
 //     mutationFn: updateNBDINLead,
 //     onSuccess: () => {
 //       toast.success("Record updated successfully");
-//       queryClient.invalidateQueries(["nbdin"]);
+//       queryClient.invalidateQueries();
 //       handleCloseModal();
 //     },
 //     onError: (e) => {
@@ -200,7 +200,7 @@
 //     mutationFn: assignNBDINLead,
 //     onSuccess: (d) => {
 //       toast.success(d.message || "Lead assigned");
-//       queryClient.invalidateQueries(["nbdin"]);
+//       queryClient.invalidateQueries();
 //       setAssigningLeadId(null);
 //     },
 //     onError: (e) => {
@@ -1814,9 +1814,9 @@ function NBDIN() {
     queryKey: ["nbdin"],
     queryFn: fetchNBDINData,
     select: (res) => res?.data || [],
-      staleTime: 1000 * 30,        // ✅ 30 seconds only
-  refetchOnWindowFocus: true,   // ✅ Refresh when user comes back to tab
-  refetchInterval: 1000 * 60,   // ✅ Auto-refresh every 1 minute
+    staleTime: 1000 * 60,           // 1 minute tak data fresh
+    refetchOnWindowFocus: true,     // tab pe wapas aane par refresh
+    refetchInterval: 1000 * 60 * 4, // ⚡ Auto-refresh 4 minute (pehle 1 min — Google quota pe load)
 
   });
 
@@ -1942,22 +1942,58 @@ function NBDIN() {
     setFormData({ ...formData, [field]: value });
   };
 
+  // ⚡ Optimistic UI — Submit dabate hi modal band + row update/hat jaati hai,
+  //    server ka kaam background mein. Fail hua to row wapas aa jaati hai.
   const updateMutation = useMutation({
     mutationFn: updateNBDINLead,
-    onSuccess: () => {
-      toast.success("Record updated successfully");
-      queryClient.invalidateQueries(["nbdin"]);
+    onMutate: async (vars) => {
       handleCloseModal();
+      await queryClient.cancelQueries({ queryKey: ["nbdin"] });
+      const previous = queryClient.getQueryData(["nbdin"]);
+      queryClient.setQueryData(["nbdin"], (old) => {
+        if (!old?.data) return old;
+        // "No conversation" / "Next Follow Up" wali lead isi list mein rehti hai
+        const staysInList = ["No conversation", "Next Follow Up"].includes(vars.status);
+        const data = staysInList
+          ? old.data.map((r) =>
+              r.rowIndex === vars.rowIndex
+                ? {
+                    ...r,
+                    status: vars.status,
+                    followUpCount: (parseInt(r.followUpCount) || 0) + 1,
+                  }
+                : r,
+            )
+          : old.data.filter((r) => r.rowIndex !== vars.rowIndex); // Done / Not Interested wagairah
+        return { ...old, data, total: data.length };
+      });
+      return { previous };
     },
-    onError: (e) => {
-      toast.error("❌ Error: " + (e?.message || "Something went wrong"));
+    onSuccess: (d) => {
+      toast.success("Record updated successfully");
+      // FSR assignment nahi hua (jaise project ka koi FSR nahi) to BDM ko bata do
+      if (d?.fsrAssignment && d.fsrAssignment.assigned === false && !d.fsrAssignment.skipped) {
+        toast.warning("FSR assign nahi hua: " + (d.fsrAssignment.reason || ""));
+      }
+    },
+    onError: (e, _vars, ctx) => {
+      if (ctx?.previous) queryClient.setQueryData(["nbdin"], ctx.previous);
+      toast.error(
+        "❌ Update fail hua — dobara try karein: " +
+          (e?.response?.data?.error || e?.message || "Something went wrong"),
+      );
+    },
+    onSettled: () => {
+      // Server ka asli data lao. Saari lists "purani" mark — khuli list turant reload,
+      // baaki (jaise agle step ki list) us page pe jaate hi nayi aayengi
+      queryClient.invalidateQueries();
     },
   });
   const assignMutation = useMutation({
     mutationFn: assignNBDINLead,
     onSuccess: (d) => {
       toast.success(d.message || "Lead assigned");
-      queryClient.invalidateQueries(["nbdin"]);
+      queryClient.invalidateQueries();
       setAssigningLeadId(null);
     },
     onError: (e) => {
@@ -2007,7 +2043,7 @@ function NBDIN() {
         .then((r) => r.data),
     onSuccess: (d) => {
       toast.success(d.message || "Project updated!");
-      queryClient.invalidateQueries(["nbdin"]);
+      queryClient.invalidateQueries();
       closeProjectEdit();
     },
     onError: (e) => {
