@@ -34,6 +34,7 @@ function MeetingNbd() {
     customerName: "",
     followUpCount: "all",
     todayOnly: false,
+    bdmFilter: "all", // FSR (AN column) — Admin ke liye
   });
   const [showFilters, setShowFilters] = useState(false);
 
@@ -71,6 +72,11 @@ function MeetingNbd() {
         )
       )
         return false;
+    }
+
+    // BDM (FSR) filter — Admin only, AN column ka code
+    if (filters.bdmFilter !== "all") {
+      if ((row.fsrDoer || "") !== filters.bdmFilter) return false;
     }
 
     // FollowUp Count filter - Exact match
@@ -135,7 +141,8 @@ function MeetingNbd() {
     filters.plannedDateTo ||
     filters.customerName ||
     filters.followUpCount !== "all" ||
-    filters.todayOnly;
+    filters.todayOnly ||
+    filters.bdmFilter !== "all";
 
   const getMinDateTime = () => {
     const now = new Date();
@@ -350,6 +357,7 @@ function MeetingNbd() {
       customerName: "",
       followUpCount: "all",
       todayOnly: false,
+      bdmFilter: "all",
     });
   };
 
@@ -483,7 +491,7 @@ function MeetingNbd() {
           </div>
         </div>
 
-        {/* Filters */}
+        {/* Filters — Follow-up (After Field Visit) jaise hi */}
         <div className="filter-section">
           <div className="filter-header">
             <div className="filter-title">
@@ -531,15 +539,19 @@ function MeetingNbd() {
             <div className="filter-form">
               <div className="filter-group">
                 <label className="filter-label">
-                  <i className="bi bi-person-search"></i>Customer Name
+                  <i className="bi bi-person-search"></i> Customer Name
                 </label>
-                <div style={{ position: "relative" }}>
+                <div
+                  className="search-input-wrapper"
+                  style={{ position: "relative" }}
+                >
                   <input
                     type="text"
                     name="customerName"
                     value={filters.customerName}
                     onChange={handleFilterChange}
                     placeholder="Search by customer name..."
+                    className="search-input"
                     style={{
                       width: "100%",
                       padding: "10px 40px 10px 14px",
@@ -582,7 +594,6 @@ function MeetingNbd() {
                 </div>
               </div>
 
-              {/* ✅ Change 5: Added Follow-up dropdown and Today button */}
               <div
                 className="filter-group"
                 style={{
@@ -653,11 +664,45 @@ function MeetingNbd() {
                     Today
                   </button>
                 </div>
+
+                {/* BDM Filter — Admin Only */}
+                {isAdmin && (
+                  <div>
+                    <label className="filter-label">
+                      <i className="bi bi-person-badge-fill"></i> BDM
+                    </label>
+                    <select
+                      value={filters.bdmFilter}
+                      onChange={(e) =>
+                        setFilters((p) => ({ ...p, bdmFilter: e.target.value }))
+                      }
+                      style={{
+                        padding: "10px 14px",
+                        borderRadius: "8px",
+                        border: "1px solid #e5e7eb",
+                        fontSize: "14px",
+                        outline: "none",
+                        minWidth: "140px",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <option value="all">All BDMs</option>
+                      <option value="BDM4">BDM4 - Ranjeet Gour</option>
+                      <option value="BDM5">BDM5 - Amit Rohar</option>
+                      <option value="BDM8">BDM8 - Ayush Dixit</option>
+                      <option value="BDM9">BDM9 - Pravesh Kumar</option>
+                      <option value="BDM11">BDM11 - kunal Kumar</option>
+                      <option value="BDM12">BDM12 - Anil Gour</option>
+                      <option value="BDM13">BDM13 - Ankit Patel</option>
+                      <option value="BDM14">BDM14 - Ajay Prajapati</option>
+                    </select>
+                  </div>
+                )}
               </div>
 
               <div className="filter-group">
                 <label className="filter-label">
-                  <i className="bi bi-calendar-range"></i>Planned Date Range
+                  <i className="bi bi-calendar-range"></i> Planned Date Range
                 </label>
                 <div className="date-range-filters">
                   <div className="date-input-group">
@@ -686,7 +731,7 @@ function MeetingNbd() {
               {isAnyFilterActive && (
                 <div className="filter-stats">
                   <span className="filter-stat-item">
-                    <i className="bi bi-filter-circle"></i>Active Filters:
+                    <i className="bi bi-filter-circle"></i> Active Filters:
                   </span>
                   {filters.customerName && (
                     <span
@@ -712,6 +757,69 @@ function MeetingNbd() {
                           border: "none",
                           cursor: "pointer",
                           color: "#6d28d9",
+                          padding: "0",
+                          marginLeft: "4px",
+                        }}
+                      >
+                        <i className="bi bi-x"></i>
+                      </button>
+                    </span>
+                  )}
+                  {filters.followUpCount !== "all" && (
+                    <span className="filter-tag">
+                      Follow-ups: {filters.followUpCount}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFilters((p) => ({ ...p, followUpCount: "all" }))
+                        }
+                        style={{
+                          background: "none",
+                          border: "none",
+                          cursor: "pointer",
+                          color: "inherit",
+                          padding: "0",
+                          marginLeft: "4px",
+                        }}
+                      >
+                        <i className="bi bi-x"></i>
+                      </button>
+                    </span>
+                  )}
+                  {filters.bdmFilter !== "all" && (
+                    <span className="filter-tag">
+                      BDM: {filters.bdmFilter}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFilters((p) => ({ ...p, bdmFilter: "all" }))
+                        }
+                        style={{
+                          background: "none",
+                          border: "none",
+                          cursor: "pointer",
+                          color: "inherit",
+                          padding: "0",
+                          marginLeft: "4px",
+                        }}
+                      >
+                        <i className="bi bi-x"></i>
+                      </button>
+                    </span>
+                  )}
+                  {filters.todayOnly && (
+                    <span className="filter-tag">
+                      Today Only
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFilters((p) => ({ ...p, todayOnly: false }))
+                        }
+                        style={{
+                          background: "none",
+                          border: "none",
+                          cursor: "pointer",
+                          color: "inherit",
                           padding: "0",
                           marginLeft: "4px",
                         }}
