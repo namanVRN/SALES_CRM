@@ -125,7 +125,7 @@ const STAGES = [
     label: "Meeting",
     planned: (r) => g(r, 33),                                        // AH
     pending: (r) =>
-      ["", "rescheduled", "next field visit required"].includes(low(g(r, 35))), // AJ
+      ["", "rescheduled", "next field visit required", "next followup required"].includes(low(g(r, 35))), // AJ
     count: (r) => num(r, 25),                                        // Z (meeting bhi yahi badhata hai)
     fsr: (r) => g(r, 39),                                            // AN
   },

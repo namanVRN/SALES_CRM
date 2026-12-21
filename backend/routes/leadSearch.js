@@ -397,7 +397,7 @@ function detectNbdStep(row) {
     return { key: "closed", status: "Not Interested", planned: "" };
 
   const p4 = col(row, 33);
-  if (p4 && (!s4 || s4l === "rescheduled" || s4l === "next field visit required"))
+  if (p4 && (!s4 || s4l === "rescheduled" || s4l === "next field visit required" || s4l === "next followup required"))
     return { key: "meeting", status: s4 || "Pending", planned: p4 };
 
   const p3 = col(row, 26), a3 = col(row, 27);

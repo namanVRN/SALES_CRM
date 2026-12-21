@@ -35,6 +35,7 @@ function MeetingNbd() {
     followUpCount: "all",
     todayOnly: false,
     bdmFilter: "all", // FSR (AN column) — Admin ke liye
+    statusFilter: "active", // ✅ Lead Status — default: chalu leads
   });
   const [showFilters, setShowFilters] = useState(false);
 
@@ -64,7 +65,21 @@ function MeetingNbd() {
   };
 
   // ✅ Change 2: Updated filteredRows with FollowUp Count and Today filter
+  // ✅ Status filter
+  //   "active" (default) = chalu leads (Pending / Rescheduled / Next Field Visit / Next Followup)
+  //   "all" = sab, band leads bhi; baaki = sirf wahi status
+  const activeRows = rows.filter((r) => !r.closed);
+  const scopeRows = filters.statusFilter === "active" ? activeRows : rows;
+  const matchStatus = (row) => {
+    const sf = filters.statusFilter;
+    if (sf === "active") return !row.closed;
+    if (sf === "all") return true;
+    return (row.status || "Pending").toLowerCase() === sf.toLowerCase();
+  };
+
   const filteredRows = rows.filter((row) => {
+    if (!matchStatus(row)) return false;
+
     if (filters.customerName) {
       if (
         !(row.customerName?.toLowerCase() || "").includes(
@@ -142,7 +157,8 @@ function MeetingNbd() {
     filters.customerName ||
     filters.followUpCount !== "all" ||
     filters.todayOnly ||
-    filters.bdmFilter !== "all";
+    filters.bdmFilter !== "all" ||
+    filters.statusFilter !== "active";
 
   const getMinDateTime = () => {
     const now = new Date();
@@ -183,8 +199,8 @@ function MeetingNbd() {
         if (!old?.data) return old;
         const stayStatus = vars.rescheduleDate
           ? "Rescheduled" // Reschedule — lead list mein rehti hai
-          : vars.status === "Next Field Visit Required" && vars.nextFieldVisitDate
-            ? "Next Field Visit Required"
+          : ["Next Field Visit Required", "Next Followup Required"].includes(vars.status) && vars.nextFieldVisitDate
+            ? vars.status
             : null; // Done / Not Interested / Negotiation Failed / Deal Not Done — list se hat jaati hai;
         const data = stayStatus
           ? old.data.map((r) =>
@@ -271,14 +287,18 @@ function MeetingNbd() {
       return;
     }
     if (
-      formData.status === "Next Field Visit Required" &&
+      ["Next Field Visit Required", "Next Followup Required"].includes(formData.status) &&
       !formData.nextFieldVisitDate
     ) {
-      toast.warning("Please select Next Field Visit Date");
+      toast.warning(
+        formData.status === "Next Followup Required"
+          ? "Please select Next Followup Date"
+          : "Please select Next Field Visit Date",
+      );
       return;
     }
     if (
-      ["Reschedule", "Negotiation Failed", "Deal Not Done"].includes(
+      ["Reschedule", "Next Followup Required", "Negotiation Failed", "Deal Not Done"].includes(
         formData.status,
       ) &&
       !formData.remarks?.trim()
@@ -295,7 +315,10 @@ function MeetingNbd() {
       formData.nextFieldVisitDate &&
       isDateTimeInPast(formData.nextFieldVisitDate)
     ) {
-      toast.error("Next Field Visit Date past date/time नहीं हो सकता!");
+      toast.error(
+        (formData.status === "Next Followup Required" ? "Next Followup Date" : "Next Field Visit Date") +
+          " past date/time नहीं हो सकता!",
+      );
       return;
     }
     if (formData.rescheduleDate && isTimeAfter6PM(formData.rescheduleDate)) {
@@ -307,7 +330,8 @@ function MeetingNbd() {
       isTimeAfter6PM(formData.nextFieldVisitDate)
     ) {
       toast.error(
-        "Next Field Visit Date में 6 PM के बाद का time नहीं हो सकता!",
+        (formData.status === "Next Followup Required" ? "Next Followup Date" : "Next Field Visit Date") +
+          " में 6 PM के बाद का time नहीं हो सकता!",
       );
       return;
     }
@@ -358,6 +382,7 @@ function MeetingNbd() {
       followUpCount: "all",
       todayOnly: false,
       bdmFilter: "all",
+      statusFilter: "active",
     });
   };
 
@@ -409,6 +434,12 @@ function MeetingNbd() {
       label: "Next Field Visit Required",
       icon: "bi-geo-alt-fill",
       color: "#f59e0b",
+    },
+    {
+      value: "Next Followup Required", // FSR — Field Visit step jaisa hi
+      label: "Next Followup Required",
+      icon: "bi-arrow-repeat",
+      color: "#0ea5e9",
     },
     {
       value: "Not Interested",
@@ -698,6 +729,37 @@ function MeetingNbd() {
                     </select>
                   </div>
                 )}
+
+                {/* ✅ Lead Status Filter */}
+                <div>
+                  <label className="filter-label">
+                    <i className="bi bi-flag-fill"></i> Status
+                  </label>
+                  <select
+                    value={filters.statusFilter}
+                    onChange={(e) =>
+                      setFilters((p) => ({ ...p, statusFilter: e.target.value }))
+                    }
+                    style={{
+                      padding: "10px 14px",
+                      borderRadius: "8px",
+                      border: "1px solid #e5e7eb",
+                      fontSize: "14px",
+                      outline: "none",
+                      minWidth: "200px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <option value="active">Default</option>
+                    <option value="Done">Done</option>
+                    <option value="Rescheduled">Reschedule</option>
+                    <option value="Next Field Visit Required">Next Field Visit Required</option>
+                    <option value="Next Followup Required">Next Followup Required</option>
+                    <option value="Not Interested">Not Interested</option>
+                    <option value="Negotiation Failed">Negotiation Failed</option>
+                    <option value="Deal Not Done">Deal Not Done</option>
+                  </select>
+                </div>
               </div>
 
               <div className="filter-group">
@@ -772,6 +834,28 @@ function MeetingNbd() {
                         type="button"
                         onClick={() =>
                           setFilters((p) => ({ ...p, followUpCount: "all" }))
+                        }
+                        style={{
+                          background: "none",
+                          border: "none",
+                          cursor: "pointer",
+                          color: "inherit",
+                          padding: "0",
+                          marginLeft: "4px",
+                        }}
+                      >
+                        <i className="bi bi-x"></i>
+                      </button>
+                    </span>
+                  )}
+                  {filters.statusFilter !== "active" && (
+                    <span className="filter-tag">
+                      Status:{" "}
+                      {filters.statusFilter === "all" ? "All" : filters.statusFilter}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFilters((p) => ({ ...p, statusFilter: "active" }))
                         }
                         style={{
                           background: "none",
@@ -871,7 +955,7 @@ function MeetingNbd() {
                     </span>
                   )}
                   <span className="filter-tag results">
-                    Results: {filteredRows.length} of {rows.length}
+                    Results: {filteredRows.length} of {scopeRows.length}
                   </span>
                 </div>
               )}
@@ -1153,6 +1237,9 @@ function MeetingNbd() {
                             </span>
                           </td>
                           <td className="action-cell">
+                            {r.closed ? (
+                              <span style={{ color: "#9ca3af", fontSize: "12px" }}>Closed</span>
+                            ) : (
                             <button
                               className="action-btn"
                               onClick={() => handleActionClick(r)}
@@ -1163,6 +1250,7 @@ function MeetingNbd() {
                             >
                               <i className="bi bi-pencil-square"></i>
                             </button>
+                            )}
                           </td>
                         </tr>
                       );
@@ -1177,7 +1265,7 @@ function MeetingNbd() {
                     style={{ color: "#8b5cf6" }}
                   ></i>
                   Showing <strong>{filteredRows.length}</strong> of{" "}
-                  <strong>{rows.length}</strong> record
+                  <strong>{scopeRows.length}</strong> record
                   {filteredRows.length !== 1 ? "s" : ""}
                 </div>
                 <div className="footer-actions">
@@ -1421,7 +1509,7 @@ function MeetingNbd() {
                     </div>
                   )}
 
-                  {formData.status === "Next Field Visit Required" && (
+                  {["Next Field Visit Required", "Next Followup Required"].includes(formData.status) && (
                     <div
                       className="form-section meeting-date-section"
                       style={{
@@ -1435,7 +1523,9 @@ function MeetingNbd() {
                           className="bi bi-geo-alt-fill"
                           style={{ color: "#f59e0b" }}
                         ></i>
-                        Next Field Visit Date{" "}
+                        {formData.status === "Next Followup Required"
+                          ? "Next Followup Date"
+                          : "Next Field Visit Date"}{" "}
                         <span className="required">*</span>
                         <span
                           style={{
@@ -1789,6 +1879,8 @@ function MeetingNbd() {
                             ? "Reason for rescheduling..."
                             : formData.status === "Next Field Visit Required"
                               ? "Details about next field visit..."
+                              : formData.status === "Next Followup Required"
+                              ? "Details about next followup..."
                               : formData.status === "Negotiation Failed"
                                 ? "Reason why negotiation failed..."
                                 : formData.status === "Deal Not Done"

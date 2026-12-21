@@ -675,12 +675,19 @@ async function getFilteredLeads(sheets, user) {
       previousRemarks ||
       oldRemarks;
 
-    const showRow =
+    // Chalu leads (Pending / Rescheduled / Next Field Visit / Next Followup) — pehle jaisa
+    const activeRow =
       plannedDate &&
       (!status ||
         status.toLowerCase() === "rescheduled" ||
-        status.toLowerCase() === "next field visit required");
-    if (!showRow) return;
+        status.toLowerCase() === "next field visit required" ||
+        status.toLowerCase() === "next followup required");
+    // Band leads (Done / Not Interested / Negotiation Failed / Deal Not Done) — sirf Status filter
+    // se dekhne ke liye; page pe by default nahi dikhti (frontend "closed" se chhupata hai)
+    const closedRow = ["done", "not interested", "negotiation failed", "deal not done"].includes(
+      status.toLowerCase(),
+    );
+    if (!activeRow && !closedRow) return;
 
     // ✅ Filtering logic — same as After Field Visit:
     // - Admin: sees all
@@ -712,6 +719,7 @@ async function getFilteredLeads(sheets, user) {
       leadGenName: row[8] || "",
       plannedDate,
       status,
+      closed: !activeRow, // ✅ band lead — update button nahi, default list mein nahi
       fsrDoer,
       remarks: displayRemarks,
       oldRemarks,
@@ -790,10 +798,11 @@ router.post("/update", async (req, res) => {
         values: [["Rescheduled"]],
       });
     } else if (
-      status === "Next Field Visit Required" &&
+      ["Next Field Visit Required", "Next Followup Required"].includes(status) &&
       nextFieldVisitDate &&
       String(nextFieldVisitDate).trim() !== ""
     ) {
+      // Next Field Visit Required / Next Followup Required — nayi date AD + AH, lead Meeting mein rehti hai
       updates.push({
         range: `'${SHEET_NAME}'!AD${rowIndex}`,
         values: [[getPlannedDateTime(nextFieldVisitDate)]],
@@ -804,7 +813,7 @@ router.post("/update", async (req, res) => {
       });
       updates.push({
         range: `'${SHEET_NAME}'!AJ${rowIndex}`,
-        values: [["Next Field Visit Required"]],
+        values: [[status]],
       });
     } else if (
       ["Not Interested", "Negotiation Failed", "Deal Not Done"].includes(status)
@@ -865,6 +874,8 @@ router.post("/update", async (req, res) => {
         ? "Rescheduled"
         : status === "Next Field Visit Required"
           ? "Next Field Visit Scheduled"
+          : status === "Next Followup Required"
+            ? "Next Followup Scheduled"
           : ["Not Interested", "Negotiation Failed", "Deal Not Done"].includes(
                 status,
               )
