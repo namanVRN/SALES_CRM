@@ -385,6 +385,7 @@ function CrrFollowup() {
     try {
       const payload = {
         taskId: selectedTask.taskId,
+        rowNumber: selectedTask.rowNumber, // ✅ jo row list mein dikhi thi, wahi Done ho
         channelPartner: selectedTask.channelPartner,
         remark: remark,
         leadDetails: leadDetails,
@@ -401,7 +402,15 @@ function CrrFollowup() {
       }
     } catch (error) {
       console.error("Error marking task as done:", error);
-      alert("An error occurred while saving the data.");
+      // ✅ Server ka asli message dikhao (pehle sirf generic message aata tha)
+      alert(
+        error?.response?.data?.message ||
+          "An error occurred while saving the data. Please try again.",
+      );
+      if (error?.response?.status === 409) {
+        await loadData(); // pehle hi Done ho chuka — list taaza karo
+        closeModal();
+      }
     } finally {
       setSubmitting(false);
     }
