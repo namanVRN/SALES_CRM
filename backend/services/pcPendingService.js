@@ -1,8 +1,9 @@
 // ============================================
 // PC (Process Coordinator) — Pending work of BDMs and FSRs
 // ============================================
-// Lead Qualification (NBD + CP) alag hai: lead aate hi pending dikhti hai (status khula ho to),
-// aur "Pending Since" lead ke Timestamp (column A) se ginta hai, plan date se nahi.
+// Lead Qualification (NBD + CP) alag hai:
+//   - nayi lead (koi follow-up nahi): aate hi pending dikhti hai, "Pending Since" lead ke Timestamp (A) se
+//   - follow-up ho chuka: BDM ki daali agli date (K) nikalne ke baad dikhti hai, delay usi se
 //
 // Baaki stages mein ek lead tab "pending" hai jab:
 //   1) woh kisi stage mein khuli hai (status wahi hai jo us stage ke page pe lead ko dikhata hai), aur
@@ -212,10 +213,16 @@ function scan(rows, stages, now, makeRow, projectCol = 5) {
       if (!s.pending(r)) return;
       const p = plannedRaw ? parsePlanned(plannedRaw) : null;
 
-      // Lead Qualification: lead aate hi dikhe, delay lead ke Timestamp (A) se gine
+      // Lead Qualification:
+      //   - abhi tak koi follow-up nahi (count 0, status khaali) -> lead aate hi dikhe,
+      //     delay lead ke Timestamp (A) se gine
+      //   - ek bhi follow-up ho chuka -> BDM ki daali agli date (K) se gine, aur tabhi dikhe
+      //     jab woh date nikal jaaye (React LQ form follow-up pe nayi date K mein hi likhta hai)
       // Baaki stages: plan date + time nikalne ke baad dikhe, delay plan time se gine
+      const followedUp = s.fromCreated && (num(r, 9) > 0 || g(r, 12) !== "");   // J count / M status
+      const useCreated = s.fromCreated && !followedUp;
       let delayFrom;
-      if (s.fromCreated) {
+      if (useCreated) {
         const created = parsePlanned(g(r, 0));                      // A — Timestamp
         if (!created) return;
         delayFrom = created.due;
@@ -236,7 +243,7 @@ function scan(rows, stages, now, makeRow, projectCol = 5) {
         hasTime: p ? p.hasTime : false,
         dueAt: p ? p.due.toISOString() : "",
         createdRaw: g(r, 0),                                         // A — lead kab aayi
-        delayFrom: s.fromCreated ? "created" : "planned",
+        delayFrom: useCreated ? "created" : "planned",
         pendingMinutes: Math.max(0, Math.floor((now - delayFrom) / 60000)),
         followCount: s.count ? s.count(r) : 0,
         ...makeRow(r, s),
