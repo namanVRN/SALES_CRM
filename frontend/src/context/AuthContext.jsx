@@ -26,6 +26,63 @@ export const AuthProvider = ({ children }) => {
     setLoading(false);
   }, []);
 
+  // ✅ Session guard — tab lambe time baad khule ya login badal jaaye to purana data na dikhe
+  //  - tab 30 min se zyaada peeche raha → wapas aate hi page reload (naya code + taaza data)
+  //  - token nahi / expire ho gaya → login page
+  //  - browser mein login kisi aur user ka ho gaya (doosre tab se) → reload
+  useEffect(() => {
+    if (!user) return;
+    const IDLE_RELOAD_MS = 30 * 60 * 1000;
+    let hiddenAt = document.hidden ? Date.now() : null;
+
+    const tokenPayload = (t) => {
+      try {
+        const part = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+        return JSON.parse(atob(part));
+      } catch {
+        return null;
+      }
+    };
+
+    const check = () => {
+      const token = localStorage.getItem("authToken");
+      const p = token ? tokenPayload(token) : null;
+      if (!token || !p || (p.exp && p.exp * 1000 <= Date.now())) {
+        localStorage.removeItem("authToken");
+        localStorage.removeItem("user");
+        window.location.href = "/"; // login dobara
+        return true;
+      }
+      if (String(p.email || "").toLowerCase() !== String(user.email || "").toLowerCase()) {
+        window.location.reload(); // kisi aur user ka login — sahi user ke saath dobara load
+        return true;
+      }
+      return false;
+    };
+
+    const onVisibility = () => {
+      if (document.hidden) {
+        hiddenAt = Date.now();
+        return;
+      }
+      if (check()) return;
+      if (hiddenAt && Date.now() - hiddenAt > IDLE_RELOAD_MS) window.location.reload();
+      hiddenAt = null;
+    };
+    const onStorage = (e) => {
+      if (e.key === "authToken" || e.key === "user" || e.key === null) check();
+    };
+
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", check);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", check);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [user]);
+
   // Login function
   const login = (userData, token) => {
     setAuthToken(token);

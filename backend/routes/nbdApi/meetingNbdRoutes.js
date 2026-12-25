@@ -496,7 +496,7 @@ function parseDate(dateStr) {
 function getDoerTag(user) {
   if (!user) return null;
   if (user.role === "admin" || user.assignedModule === "all") return null;
-  if (user.assignedModule === "fsr") return null;
+  if (String(user.assignedModule || "").trim().toLowerCase() === "fsr") return null;
   const m = {
     "bdm1@company.com": "BDM1",
     "bdm2@company.com": "BDM2",
@@ -521,7 +521,7 @@ function getDoerTag(user) {
 // ✅ FSR Doer tag — unchanged
 function getFSRDoerTag(user) {
   if (!user) return null;
-  if (user.assignedModule !== "fsr") return null;
+  if (String(user.assignedModule || "").trim().toLowerCase() !== "fsr") return null;
   const m = { "bdm4@company.com": "BDM4", "bdm5@company.com": "BDM5" ,  "bdm8@company.com": "BDM8" , "bdm9@company.com": "BDM9","bdm11@company.com": "BDM11","bdm12@company.com": "BDM12","bdm13@company.com": "BDM13",
     "bdm14@company.com": "BDM14",};
   return m[user.email?.toLowerCase()] || null;
@@ -654,6 +654,17 @@ async function getFilteredLeads(sheets, user) {
   const doerTag = getDoerTag(user),
     fsrDoerTag = getFSRDoerTag(user);
   const varunUser = isVarunSir(user);
+
+  // 🔒 Sirf Admin / "all" module ko saari leads. Jise server pehchaan na paaye
+  //    (FSR map mein email nahi, module galat, ya token mein jaankari adhoori),
+  //    use KUCH NAHI dikhega — pehle use Admin jaisa saari leads mil jaati thi.
+  const adminView = !!user && (user.role === "admin" || String(user.assignedModule || "").trim().toLowerCase() === "all");
+  if (!adminView && !varunUser && !fsrDoerTag && !doerTag) {
+    console.warn(
+      `🚫 [MEETING] Unknown user — leads nahi bheji: email=${user?.email} role=${user?.role} module=${JSON.stringify(user?.assignedModule)}`,
+    );
+    return [];
+  }
 
   rows.forEach((row, index) => {
     const plannedDate = row[33] ? row[33].trim() : "";
