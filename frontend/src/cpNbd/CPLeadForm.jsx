@@ -1151,6 +1151,7 @@ const PROJECT_OPTIONS = [
   "SIGNATURE HERITAGE",
   "Ultimate Sky Villa",
   "Signature Paradise",
+  "Shivayera Golden",
 ];
 
 const PURPOSE_OPTIONS = [
