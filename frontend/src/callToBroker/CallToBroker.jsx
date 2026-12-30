@@ -1819,6 +1819,7 @@ import {
   submitCallToBrokerAction,
 } from "../services/fmsApi";
 import Layout from "../components/Layout";
+import ProofFileInput from "../components/ProofFileInput";
 import SkeletonTable from "../components/SkeletonTable";
 import { toast } from "react-toastify";
 import "../assets/styles/TablePages.css";
@@ -2037,6 +2038,7 @@ function CallToBroker() {
       remarks: "",
       meetingDate: "",
       meetingType: "", // ✅ NEW
+      proofFile: null, // ✅ Not Interested — photo / PDF / audio
     });
     setShowModal(true);
   };
@@ -2053,6 +2055,7 @@ function CallToBroker() {
       remarks: "",
       meetingDate: "",
       meetingType: "", // ✅ NEW
+      proofFile: null,
     });
   };
 
@@ -2096,6 +2099,9 @@ function CallToBroker() {
       remarks: formData.remarks || "",
       meetingDate: formData.meetingDate || null,
       meetingType: formData.meetingType || null, // ✅ NEW — Col Q
+      // ✅ Not Interested ka saboot (photo / PDF / audio) → Drive → link Remarks (Col N) mein
+      proofFile:
+        formData.status === "Not interested" && formData.proofFile ? formData.proofFile : null,
     });
   };
 
@@ -3517,7 +3523,18 @@ function CallToBroker() {
                           whiteSpace: "pre-wrap",
                         }}
                       >
-                        {selectedLead.remark}
+                        {/* ✅ Remarks mein file ke link click ho sakein */}
+                        {String(selectedLead.remark)
+                          .split(/(https?:\/\/\S+)/g)
+                          .map((part, i) =>
+                            /^https?:\/\//.test(part) ? (
+                              <a key={i} href={part} target="_blank" rel="noopener noreferrer" style={{ color: "#2563eb", textDecoration: "underline", wordBreak: "break-all" }}>
+                                {part}
+                              </a>
+                            ) : (
+                              part
+                            ),
+                          )}
                       </div>
                     </div>
                   )}
@@ -3547,6 +3564,15 @@ function CallToBroker() {
                       ></textarea>
                     </div>
                   </div>
+
+                  {/* ✅ Not Interested — reason ka saboot: photo / screenshot / PDF / audio */}
+                  {formData.status === "Not interested" && (
+                    <ProofFileInput
+                      value={formData.proofFile}
+                      onChange={(file) => setFormData((p) => ({ ...p, proofFile: file }))}
+                      maxSizeMB={3}
+                    />
+                  )}
                 </form>
               </div>
               <div className="modal-footer-custom">

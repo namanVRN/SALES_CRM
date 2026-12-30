@@ -1,9 +1,9 @@
-
-
 const express = require("express");
 const router = express.Router();
 
 const CP_OUTGOING_SPREADSHEET_ID = process.env.CP_OUTGOING_SPREADSHEET_ID;
+// ✅ Not Interested ka saboot (photo / PDF / audio) → Google Drive (CP Not Interested folder)
+const { uploadFileToDrive } = require("../../services/googleDriveService");
 const SHEET_NAME = "FMS";
 
 
@@ -158,6 +158,7 @@ router.post("/update", async (req, res) => {
       remarks,
       meetingDate,
       meetingType, // ✅ NEW — Col Q (Virtual / In Office)
+      proofFile, // ✅ { name, mimeType, size, data(base64) } — sirf "Not interested" pe
     } = req.body;
 
     if (!rowIndex || !status) {
@@ -165,6 +166,26 @@ router.post("/update", async (req, res) => {
         success: false,
         error: "Missing rowIndex or status",
       });
+    }
+
+    // ✅ Not Interested file → pehle Drive pe upload (fail ho to kuch bhi na likho)
+    let proofLink = "";
+    if (status === "Not interested" && proofFile && proofFile.data) {
+      try {
+        const buffer = Buffer.from(proofFile.data, "base64");
+        const safeName = String(proofFile.name || "file").replace(/[^\w.\-]/g, "_");
+        proofLink = await uploadFileToDrive(
+          buffer,
+          `CTB_NI_row${rowIndex}_${Date.now()}_${safeName}`,
+          proofFile.mimeType,
+        );
+      } catch (e) {
+        console.error("❌ Call to Broker NI file upload failed:", e.message);
+        return res.status(500).json({
+          success: false,
+          message: "File upload nahi ho paayi — dobara try karein (lead update nahi hui)",
+        });
+      }
     }
 
     const updates = [];
@@ -258,11 +279,18 @@ if (status === "No Connection") {
     }
 
     // ✅ Remarks — APPEND with timestamp (Col N, index 13)
-    if (remarks && String(remarks).trim() !== "") {
+    //    Not Interested file ho to uska Drive link bhi isi remark mein judta hai
+    const remarkText = [
+      String(remarks || "").trim(),
+      proofLink ? `Not Interested File: ${proofLink}` : "",
+    ]
+      .filter(Boolean)
+      .join(" | ");
+    if (remarkText) {
       const appended = await buildAppendedRemarks(
         req.sheets,
         `N${rowIndex}`,
-        remarks,
+        remarkText,
       );
       if (appended) {
         updates.push({

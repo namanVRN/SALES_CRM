@@ -5,6 +5,7 @@ import {
   submitAgreementAction,
 } from "../services/fmsNewApi";
 import Layout from "../components/Layout";
+import ProofFileInput from "../components/ProofFileInput";
 import SkeletonTable from "../components/SkeletonTable";
 import { toast } from "react-toastify";
 import "../assets/styles/TablePages.css";
@@ -25,6 +26,7 @@ function Agreement() {
     remark: "",
     nextPlannedDate: "", // ✅ NEW
     notInterestedReason: "", // ✅ NEW
+    whatsapp: "", // ✅ Done — WhatsApp Yes / No
   });
   const [filters, setFilters] = useState({
     fromDate: "",
@@ -51,7 +53,8 @@ function Agreement() {
       queryClient.invalidateQueries({ queryKey: ["agreement"] });
       refetch();
     },
-    onError: () => toast.error("Update failed. Try again."),
+    onError: (e) =>
+      toast.error(e?.response?.data?.message || "Update failed. Try again."),
   });
 
   const handleAction = (row) => {
@@ -64,6 +67,8 @@ function Agreement() {
       remark: "",
       nextPlannedDate: "", // ✅ NEW
       notInterestedReason: "", // ✅ NEW
+      proofFile: null, // ✅ Not Interested — photo / PDF / audio
+      whatsapp: "", // ✅ Done — WhatsApp Yes / No
     });
     setShowModal(true);
   };
@@ -81,6 +86,8 @@ function Agreement() {
     if (/^\d{1,2}\/\d{1,2}\/\d{4}/.test(s)) {
       const datePart = s.split(" ")[0];
       const [d, m, y] = datePart.split("/").map(Number);
+      // ✅ galat date (jaise mahina 13+) ko doosre mahine mein mat badlo
+      if (m < 1 || m > 12 || d < 1 || d > 31) return null;
       const dt = new Date(y, m - 1, d);
       dt.setHours(0, 0, 0, 0);
       return isNaN(dt.getTime()) ? null : dt;
@@ -137,6 +144,12 @@ function Agreement() {
       return;
     }
 
+    // ✅ Done pe WhatsApp Yes / No zaroori
+    if (formData.status === "Done" && !formData.whatsapp) {
+      toast.warning("Please select WhatsApp: Yes or No");
+      return;
+    }
+
     // ✅ NEW: Not Interested validation
     if (isNotInterested && !formData.notInterestedReason.trim()) {
       toast.error("Reason for Not Interested देना ज़रूरी है!");
@@ -168,6 +181,8 @@ function Agreement() {
 
       // ✅ NEW: Not Interested reason
       notInterestedReason: isNotInterested ? formData.notInterestedReason : "",
+      proofFile: isNotInterested && formData.proofFile ? formData.proofFile : null, // ✅ photo / PDF / audio
+      whatsapp: formData.status === "Done" ? formData.whatsapp : "", // ✅ sheet ka "WhatsApp" column
 
       // ✅ NEW: Pass lead context for NI sheet logging
       leadInfo: {
@@ -449,7 +464,7 @@ function Agreement() {
             <div className="table-loading">
               <SkeletonTable rowsCount={8} />
             </div>
-          ) : rows.length === 0 ? (
+          ) : filteredRows.length === 0 ? (
             <div className="table-empty">
               <div className="empty-icon">
                 <i className="bi bi-file-earmark-x"></i>
@@ -502,7 +517,8 @@ function Agreement() {
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((r, i) => {
+                    {/* ✅ Filter wali list dikhao (pehle saari rows dikhti thi, filter ignore hota tha) */}
+                    {filteredRows.map((r, i) => {
                       const overdue = isOverdue(r.plannedDate);
                       return (
                         <tr
@@ -626,7 +642,8 @@ function Agreement() {
                     className="bi bi-info-circle"
                     style={{ color: "#f59e0b" }}
                   ></i>
-                  Showing <strong>{rows.length}</strong> record
+                  Showing <strong>{filteredRows.length}</strong> of{" "}
+                  <strong>{rows.length}</strong> record
                   {rows.length !== 1 ? "s" : ""}
                 </div>
                 <button className="refresh-btn" onClick={() => refetch()}>
@@ -926,6 +943,15 @@ function Agreement() {
                     </div>
                   )}
 
+                  {/* ✅ Not Interested — saboot: photo / screenshot / PDF / audio */}
+                  {formData.status === "Not Interested" && (
+                    <ProofFileInput
+                      value={formData.proofFile}
+                      onChange={(file) => setFormData((p) => ({ ...p, proofFile: file }))}
+                      maxSizeMB={3}
+                    />
+                  )}
+
                   {/* Deals In - sirf Done status pe dikhao */}
                   {formData.status === "Done" && (
                     <div className="form-section">
@@ -968,6 +994,47 @@ function Agreement() {
                                 ></i>
                               )}
                             </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* ✅ WhatsApp Yes / No - sirf Done pe (sheet ka "WhatsApp" column) */}
+                  {formData.status === "Done" && (
+                    <div className="form-section">
+                      <label className="form-label-custom">
+                        <i className="bi bi-whatsapp" style={{ color: "#25D366" }}></i>
+                        WhatsApp <span className="required">*</span>
+                      </label>
+                      <div style={{ display: "flex", gap: "10px" }}>
+                        {["Yes", "No"].map((opt) => {
+                          const on = formData.whatsapp === opt;
+                          return (
+                            <label
+                              key={opt}
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "8px",
+                                padding: "10px 18px",
+                                borderRadius: "8px",
+                                cursor: "pointer",
+                                color: "#000",
+                                border: `2px solid ${on ? (opt === "Yes" ? "#25D366" : "#ef4444") : "#e2e8f0"}`,
+                                background: on ? (opt === "Yes" ? "#ecfdf5" : "#fef2f2") : "#fff",
+                                fontWeight: on ? 600 : 400,
+                              }}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={on}
+                                onChange={() =>
+                                  setFormData((p) => ({ ...p, whatsapp: on ? "" : opt }))
+                                }
+                              />
+                              {opt}
+                            </label>
                           );
                         })}
                       </div>
@@ -1074,7 +1141,18 @@ function Agreement() {
                           whiteSpace: "pre-wrap",
                         }}
                       >
-                        {selectedRow.remark}
+                        {/* ✅ Remarks mein file ke link click ho sakein */}
+                        {String(selectedRow.remark)
+                          .split(/(https?:\/\/\S+)/g)
+                          .map((part, i) =>
+                            /^https?:\/\//.test(part) ? (
+                              <a key={i} href={part} target="_blank" rel="noopener noreferrer" style={{ color: "#2563eb", textDecoration: "underline", wordBreak: "break-all" }}>
+                                {part}
+                              </a>
+                            ) : (
+                              part
+                            ),
+                          )}
                       </div>
                     </div>
                   )}

@@ -1,3 +1,4 @@
+const { uploadNiProof } = require("../../utils/niProof");
 const { getCurrentTimestamp } = require("../../utils/dateUtils");
 
 const SPREADSHEET_ID = "1iGI-DvLlBPj5mmwgOCs926xtaYVgTtoYcD8h2qhhhQc";
@@ -96,6 +97,7 @@ exports.submitMeetingsSubAction = async (req, res) => {
       reviseDate,
       remark,
       notInterestedReason,
+      proofFile, // ✅ Not Interested ka saboot (photo / PDF / audio)
     } = req.body;
 
     if (!rowNumber || !status) {
@@ -110,6 +112,23 @@ exports.submitMeetingsSubAction = async (req, res) => {
         message: "Reason required for Not Interested status",
       });
     }
+
+    // ✅ Not Interested file → pehle Drive (fail ho to kuch bhi na likho)
+    let proofLink = "";
+    if (status === "Not Interested") {
+      try {
+        proofLink = await uploadNiProof(proofFile, "MEET_NI", `row${rowNumber}`);
+      } catch (e) {
+        console.error("❌ Meetings NI file upload failed:", e.message);
+        return res.status(500).json({
+          success: false,
+          message: "File upload nahi ho paayi — dobara try karein (lead update nahi hui)",
+        });
+      }
+    }
+    const niReasonText = proofLink
+      ? `${notInterestedReason} | Not Interested File: ${proofLink}`
+      : notInterestedReason;
 
     const currentRow = await req.sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ID,
@@ -146,7 +165,7 @@ exports.submitMeetingsSubAction = async (req, res) => {
     if (remark && String(remark).trim()) {
       const remarkWithReason =
         status === "Not Interested"
-          ? `${remark.trim()} | Reason: ${notInterestedReason}`
+          ? `${remark.trim()} | Reason: ${niReasonText}`
           : remark.trim();
       remarkToSave = await buildAppendedRemarks(
         req.sheets,
@@ -158,7 +177,7 @@ exports.submitMeetingsSubAction = async (req, res) => {
       remarkToSave = await buildAppendedRemarks(
         req.sheets,
         `N${rowNumber}`,
-        `Reason: ${notInterestedReason}`,
+        `Reason: ${niReasonText}`,
       );
     } else {
       // No new remark — keep existing
@@ -198,7 +217,7 @@ exports.submitMeetingsSubAction = async (req, res) => {
         const ts = getCurrentTimestamp();
         await req.sheets.spreadsheets.values.append({
           spreadsheetId: MAIN_SPREADSHEET_ID,
-          range: `'${NOT_INTERESTED_SHEET}'!A:K`,
+          range: `'${NOT_INTERESTED_SHEET}'!A:L`,
           valueInputOption: "USER_ENTERED",
           insertDataOption: "INSERT_ROWS",
           requestBody: {
@@ -211,6 +230,7 @@ exports.submitMeetingsSubAction = async (req, res) => {
                 finalCPName, // ✅ CHANGED
                 notInterestedReason,
                 req.user?.email || "",
+                proofLink, // ✅ L — Link (Drive file)
               ],
             ],
           },

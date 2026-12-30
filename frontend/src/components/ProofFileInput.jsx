@@ -20,14 +20,27 @@ const ALLOWED_EXT = [
   "pdf",
   "mp3", "mp4", "m4a", "aac", "wav", "ogg", "opus", "amr", "weba", "caf",
 ];
-const isAllowedFile = (file) => {
+const IMAGE_EXT = ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp"];
+// allow = "all" (default): image / PDF / audio   |   "pdf-audio": sirf PDF ya audio
+const isAllowedFile = (file, allow = "all") => {
   const type = (file.type || "").toLowerCase();
-  if (type.startsWith("image/") || type.startsWith("audio/") || type === "application/pdf" || type === "video/mp4") return true;
   const ext = (file.name.split(".").pop() || "").toLowerCase();
-  return ALLOWED_EXT.includes(ext);
+  if (allow === "pdf-audio") {
+    if (type.startsWith("image/") || IMAGE_EXT.includes(ext)) return false;
+  } else if (type.startsWith("image/")) return true;
+  if (type.startsWith("audio/") || type === "application/pdf" || type === "video/mp4") return true;
+  return ALLOWED_EXT.includes(ext) && !(allow === "pdf-audio" && IMAGE_EXT.includes(ext));
 };
 
-function ProofFileInput({ value, onChange, reason, onReasonChange, reasonRequired }) {
+function ProofFileInput({
+  value,
+  onChange,
+  reason,
+  onReasonChange,
+  reasonRequired,
+  allow = "all", // "pdf-audio" → sirf PDF / audio
+  maxSizeMB = MAX_SIZE_MB,
+}) {
   const inputRef = useRef(null);
   const [reading, setReading] = useState(false);
 
@@ -35,14 +48,18 @@ function ProofFileInput({ value, onChange, reason, onReasonChange, reasonRequire
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!isAllowedFile(file)) {
-      toast.error("Only image, PDF or audio files are allowed");
+    if (!isAllowedFile(file, allow)) {
+      toast.error(
+        allow === "pdf-audio"
+          ? "Only PDF or audio files are allowed"
+          : "Only image, PDF or audio files are allowed",
+      );
       e.target.value = "";
       return;
     }
 
-    if (file.size > MAX_SIZE_MB * 1024 * 1024) {
-      toast.error(`File must be smaller than ${MAX_SIZE_MB} MB`);
+    if (file.size > maxSizeMB * 1024 * 1024) {
+      toast.error(`File must be smaller than ${maxSizeMB} MB`);
       e.target.value = "";
       return;
     }
@@ -103,7 +120,7 @@ function ProofFileInput({ value, onChange, reason, onReasonChange, reasonRequire
       {/* 2) File (image / voice message) → Google Drive → "Link" column */}
       <label className="form-label-custom">
         <i className="bi bi-paperclip" style={{ color: "#6366f1" }}></i>{" "}
-        Attach File (Image / PDF / Audio)
+        {allow === "pdf-audio" ? "Attach File (PDF / Audio)" : "Attach File (Image / PDF / Audio)"}
       </label>
 
       {!value ? (
@@ -146,7 +163,7 @@ function ProofFileInput({ value, onChange, reason, onReasonChange, reasonRequire
       <small style={{ color: "#64748b", display: "block", marginTop: "4px" }}>
         {reading
           ? "Loading file..."
-          : `Max file size: ${MAX_SIZE_MB} MB`}
+          : `Max file size: ${maxSizeMB} MB`}
       </small>
     </div>
   );

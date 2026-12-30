@@ -5,6 +5,7 @@ import {
   submitMeetingsSubAction,
 } from "../services/fmsNewApi";
 import Layout from "../components/Layout";
+import ProofFileInput from "../components/ProofFileInput";
 import SkeletonTable from "../components/SkeletonTable";
 import { toast } from "react-toastify";
 import "../assets/styles/TablePages.css";
@@ -50,7 +51,8 @@ function Meetings() {
       queryClient.invalidateQueries({ queryKey: ["meetingsSub"] });
       refetch();
     },
-    onError: () => toast.error("Update failed. Try again."),
+    onError: (e) =>
+      toast.error(e?.response?.data?.message || "Update failed. Try again."),
   });
 
   const handleAction = (row) => {
@@ -63,6 +65,7 @@ function Meetings() {
       reviseCount: row.reviseCount || "1",
       remark: "",
       notInterestedReason: "", // ✅ NEW
+      proofFile: null, // ✅ Not Interested — photo / PDF / audio
     });
     setShowModal(true);
   };
@@ -89,6 +92,8 @@ function Meetings() {
       reviseCount: formData.reviseCount,
       remark: formData.remark,
       notInterestedReason: formData.notInterestedReason || "", // ✅ NEW
+      proofFile:
+        formData.status === "Not Interested" && formData.proofFile ? formData.proofFile : null,
     };
 
     updateMutation.mutate(payload);
@@ -892,6 +897,15 @@ function Meetings() {
                     </div>
                   )}
 
+                  {/* ✅ Not Interested — saboot: photo / screenshot / PDF / audio */}
+                  {formData.status === "Not Interested" && (
+                    <ProofFileInput
+                      value={formData.proofFile}
+                      onChange={(file) => setFormData((p) => ({ ...p, proofFile: file }))}
+                      maxSizeMB={3}
+                    />
+                  )}
+
                   {/* ✅ NEW: Previous Remarks (Read-Only) */}
                   {selectedRow?.remark && (
                     <div className="form-section">
@@ -929,7 +943,18 @@ function Meetings() {
                           whiteSpace: "pre-wrap",
                         }}
                       >
-                        {selectedRow.remark}
+                        {/* ✅ Remarks mein file ke link click ho sakein */}
+                        {String(selectedRow.remark)
+                          .split(/(https?:\/\/\S+)/g)
+                          .map((part, i) =>
+                            /^https?:\/\//.test(part) ? (
+                              <a key={i} href={part} target="_blank" rel="noopener noreferrer" style={{ color: "#2563eb", textDecoration: "underline", wordBreak: "break-all" }}>
+                                {part}
+                              </a>
+                            ) : (
+                              part
+                            ),
+                          )}
                       </div>
                     </div>
                   )}

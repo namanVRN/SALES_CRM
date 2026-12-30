@@ -25,7 +25,15 @@ export const submitCallToBrokerAction = async (payload) => {
     headers: getAuthHeaders(),
     body: JSON.stringify(payload),
   });
-  if (!res.ok) throw new Error("Failed to update");
+  if (!res.ok) {
+    // ✅ Server ka asli message (jaise file upload fail) dikhao
+    let msg = "Failed to update";
+    try {
+      const j = await res.json();
+      msg = j.message || j.error || msg;
+    } catch {}
+    throw new Error(msg);
+  }
   return res.json();
 };
 

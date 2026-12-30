@@ -1,5 +1,3 @@
-
-
 import api from "./api"; // your axios instance with baseURL
 
 // ----- Full Kitting -----
@@ -49,6 +47,9 @@ export const submitAgreementAction = async (payload) => {
   formData.append("nextPlannedDate", payload.nextPlannedDate || ""); 
   formData.append("leadInfo", JSON.stringify(payload.leadInfo || {}));
   formData.append("notInterestedReason", payload.notInterestedReason || "");
+  formData.append("whatsapp", payload.whatsapp || ""); // ✅ Done — WhatsApp Yes / No
+  // ✅ Not Interested ka saboot (photo / PDF / audio) — base64 JSON
+  if (payload.proofFile) formData.append("proofFile", JSON.stringify(payload.proofFile));
 
   // ✅ Sirf actual File object hone par append karo
   if (payload.uploadPdf instanceof File) {
