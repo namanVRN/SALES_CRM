@@ -119,6 +119,18 @@ function Agreement() {
     return true;
   });
 
+  // ✅ Date filter laga ho to leads Planned date ke hisaab se line mein (17 → 18 → 19 ...)
+  const plannedMs = (str) => {
+    const d = parseDDMMYYYY(str);
+    if (!d) return Infinity;
+    const t = String(str).match(/(\d{1,2}):(\d{2})/);
+    if (t) d.setHours(Number(t[1]), Number(t[2]), 0, 0);
+    return d.getTime();
+  };
+  if (filters.fromDate || filters.toDate) {
+    filteredRows.sort((a, b) => plannedMs(a.plannedDate) - plannedMs(b.plannedDate));
+  }
+
   const isAnyFilterActive =
     filters.searchTerm || filters.fromDate || filters.toDate;
 
