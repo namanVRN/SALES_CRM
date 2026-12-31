@@ -4,6 +4,7 @@ const router = express.Router();
 const CP_OUTGOING_SPREADSHEET_ID = process.env.CP_OUTGOING_SPREADSHEET_ID;
 // ✅ Not Interested ka saboot (photo / PDF / audio) → Google Drive (CP Not Interested folder)
 const { uploadFileToDrive } = require("../../services/googleDriveService");
+const { logNiToCpSheet } = require("../../utils/niProof");
 const SHEET_NAME = "FMS";
 
 
@@ -338,6 +339,29 @@ if (status === "No Connection") {
       spreadsheetId: CP_OUTGOING_SPREADSHEET_ID,
       requestBody: { valueInputOption: "USER_ENTERED", data: updates },
     });
+
+    // ✅ Not interested → US-CP-NBD-IN FMS "Not Interested Reasons" tab
+    //    (log fail ho to bhi lead update ho chuki hai — sirf warning)
+    if (status === "Not interested") {
+      try {
+        const lr = await req.sheets.spreadsheets.values.get({
+          spreadsheetId: CP_OUTGOING_SPREADSHEET_ID,
+          range: `'${SHEET_NAME}'!B${rowIndex}:F${rowIndex}`,
+        });
+        const [uniqueId, firmName, contact, locality] = lr.data.values?.[0] || [];
+        await logNiToCpSheet(req.sheets, {
+          timestamp,
+          stage: "Call to Broker",
+          uniqueId, firmName, contact, locality,
+          cpName: "",
+          reason: String(remarks || "").trim(),
+          updatedBy: req.user?.email || "",
+          fileLink: proofLink,
+        });
+      } catch (logErr) {
+        console.warn("⚠️ Call to Broker NI log failed:", logErr.message);
+      }
+    }
 
     res.json({
       success: true,

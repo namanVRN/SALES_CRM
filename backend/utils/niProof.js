@@ -31,4 +31,56 @@ async function uploadNiProof(proofFile, prefix, leadId) {
   );
 }
 
-module.exports = { parseProofFile, uploadNiProof };
+// ============================================
+// Not Interested record → US-CP-NBD-IN FMS → "Not Interested Reasons" tab
+// Meeting, Agreement aur Call to Broker — teeno yahin likhte hain.
+// Tab khaali ho to pehli line mein header khud likh deta hai.
+// ============================================
+const CP_NI_SPREADSHEET_ID = "1iGI-DvLlBPj5mmwgOCs926xtaYVgTtoYcD8h2qhhhQc"; // US-CP-NBD-IN FMS
+const CP_NI_SHEET = "Not Interested Reasons";
+const CP_NI_HEADER = [
+  "Timestamp", "Stage", "Unique ID", "Firm Name", "Contact",
+  "Locality", "CP Name", "Reason", "Updated By", "File Link",
+];
+let cpNiHeaderOk = false;
+
+async function logNiToCpSheet(sheets, r) {
+  if (!cpNiHeaderOk) {
+    const h = await sheets.spreadsheets.values.get({
+      spreadsheetId: CP_NI_SPREADSHEET_ID,
+      range: `'${CP_NI_SHEET}'!A1:J1`,
+    });
+    const first = h.data.values?.[0] || [];
+    if (!first.some((c) => String(c || "").trim())) {
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: CP_NI_SPREADSHEET_ID,
+        range: `'${CP_NI_SHEET}'!A1:J1`,
+        valueInputOption: "USER_ENTERED",
+        requestBody: { values: [CP_NI_HEADER] },
+      });
+    }
+    cpNiHeaderOk = true;
+  }
+  await sheets.spreadsheets.values.append({
+    spreadsheetId: CP_NI_SPREADSHEET_ID,
+    range: `'${CP_NI_SHEET}'!A:J`,
+    valueInputOption: "USER_ENTERED",
+    insertDataOption: "INSERT_ROWS",
+    requestBody: {
+      values: [[
+        r.timestamp || "",
+        r.stage || "",
+        r.uniqueId || "",
+        r.firmName || "",
+        r.contact || "",
+        r.locality || "",
+        r.cpName || "",
+        r.reason || "",
+        r.updatedBy || "",
+        r.fileLink || "",
+      ]],
+    },
+  });
+}
+
+module.exports = { parseProofFile, uploadNiProof, logNiToCpSheet };

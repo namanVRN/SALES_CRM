@@ -1,4 +1,4 @@
-const { uploadNiProof } = require("../../utils/niProof");
+const { uploadNiProof, logNiToCpSheet } = require("../../utils/niProof");
 const { getCurrentTimestamp } = require("../../utils/dateUtils");
 
 const SPREADSHEET_ID = "1iGI-DvLlBPj5mmwgOCs926xtaYVgTtoYcD8h2qhhhQc";
@@ -214,26 +214,15 @@ exports.submitMeetingsSubAction = async (req, res) => {
         const contact  = leadCols[3] || "";
         const locality = leadCols[4] || "";
 
-        const ts = getCurrentTimestamp();
-        await req.sheets.spreadsheets.values.append({
-          spreadsheetId: MAIN_SPREADSHEET_ID,
-          range: `'${NOT_INTERESTED_SHEET}'!A:L`,
-          valueInputOption: "USER_ENTERED",
-          insertDataOption: "INSERT_ROWS",
-          requestBody: {
-            values: [
-              [
-                ts,
-                "Meetings Sub - Not Interested",
-                uniqueId, firmName, contact, locality,
-                "", "",
-                finalCPName, // ✅ CHANGED
-                notInterestedReason,
-                req.user?.email || "",
-                proofLink, // ✅ L — Link (Drive file)
-              ],
-            ],
-          },
+        // ✅ US-CP-NBD-IN FMS → "Not Interested Reasons" tab
+        await logNiToCpSheet(req.sheets, {
+          timestamp: getCurrentTimestamp(),
+          stage: "Meeting",
+          uniqueId, firmName, contact, locality,
+          cpName: finalCPName,
+          reason: notInterestedReason,
+          updatedBy: req.user?.email || "",
+          fileLink: proofLink,
         });
         console.log(`✅ Not Interested logged: ${uniqueId} - ${firmName}`);
       } catch (logErr) {

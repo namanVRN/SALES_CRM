@@ -1,6 +1,6 @@
 const { getCurrentTimestamp } = require("../../utils/dateUtils");
 const { uploadPdfToDrive } = require("../../services/googleDriveService");
-const { uploadNiProof } = require("../../utils/niProof");
+const { uploadNiProof, logNiToCpSheet } = require("../../utils/niProof");
 
 const SPREADSHEET_ID = "1iGI-DvLlBPj5mmwgOCs926xtaYVgTtoYcD8h2qhhhQc";
 const SHEET_NAME = "FMS";
@@ -288,28 +288,18 @@ exports.submitAgreementAction = async (req, res) => {
       });
 
       try {
-        const ts = getCurrentTimestamp();
-        await req.sheets.spreadsheets.values.append({
-          spreadsheetId: MAIN_SPREADSHEET_ID,
-          range: `'${NOT_INTERESTED_SHEET}'!A:L`,
-          valueInputOption: "USER_ENTERED",
-          insertDataOption: "INSERT_ROWS",
-          requestBody: {
-            values: [
-              [
-                ts,
-                "Agreement - Not Interested",
-                parsedLeadInfo.uniqueId || "",
-                parsedLeadInfo.firmName || "",
-                parsedLeadInfo.contact || "",
-                parsedLeadInfo.locality || "",
-                "", "", "",
-                notInterestedReason,
-                req.user?.email || "",
-                proofLink, // ✅ L — Link (Drive file)
-              ],
-            ],
-          },
+        // ✅ US-CP-NBD-IN FMS → "Not Interested Reasons" tab
+        await logNiToCpSheet(req.sheets, {
+          timestamp: getCurrentTimestamp(),
+          stage: "Agreement",
+          uniqueId: parsedLeadInfo.uniqueId,
+          firmName: parsedLeadInfo.firmName,
+          contact: parsedLeadInfo.contact,
+          locality: parsedLeadInfo.locality,
+          cpName: "",
+          reason: notInterestedReason,
+          updatedBy: req.user?.email || "",
+          fileLink: proofLink,
         });
         console.log(`✅ Agreement NI logged: ${parsedLeadInfo.uniqueId} - ${parsedLeadInfo.firmName}`);
       } catch (logErr) {
